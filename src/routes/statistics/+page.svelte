@@ -29,46 +29,45 @@
 		Wallet,
 	} from "lucide-svelte";
 	import TransactionFilters from "$lib/components/TransactionFilters.svelte";
+	import { localeFor } from "$lib/format";
 
 	// --- DATA ---
 	let { data } = $props();
 
+	// --- FORMATTERS ---
+	const locale = $derived(localeFor(data.format));
+	const currency = $derived(data.currency ?? 'EUR');
+	const currencyFmt = $derived(new Intl.NumberFormat(locale, { style: 'currency', currency }));
+	const currencyFmtRounded = $derived(
+		new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: 0 })
+	);
+	const percentFmt = $derived(new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+	const formatCurrency = (v: number) => currencyFmt.format(v);
+	const formatPercent = (v: number) => percentFmt.format(v);
+	const clampPct = (v: number) => Math.min(Math.max(v, 0), 100);
+
 	// --- TOTALS (aggregated server-side) ---
 	const totals = $derived(data.totals);
+	const pctOfIncome = (v: number) => (totals.income > 0 ? (v / totals.income) * 100 : 0);
 
 	// --- IDLE MONEY ---
-	let idleMoney = $derived(
-		totals.income - totals.needs - totals.wants - totals.savings,
-	);
-	let idlePercent = $derived(
-		totals.income > 0 ? (idleMoney / totals.income) * 100 : 0,
-	);
+	const idleMoney = $derived(totals.income - totals.needs - totals.wants - totals.savings);
+	const idlePercent = $derived(pctOfIncome(idleMoney));
 
-	// --- KPI PERCENTAGES ---
+	// --- KPI ---
 	// I KPI riflettono la somma algebrica dei movimenti (anche negativi)
-	let percentageValues = $derived({
-		needs: totals.income > 0 ? (totals.needs / totals.income) * 100 : 0,
-		wants: totals.income > 0 ? (totals.wants / totals.income) * 100 : 0,
-		savings: totals.income > 0 ? (totals.savings / totals.income) * 100 : 0,
+	const kpis = [
+		{ key: 'needs', label: 'Needs', icon: Wallet, order: '' },
+		{ key: 'wants', label: 'Wants', icon: TrendingDown, order: 'order-4 lg:order-0' },
+		{ key: 'savings', label: 'Savings', icon: PiggyBank, order: 'order-3 lg:order-0' }
+	] as const;
+	const percentageValues = $derived({
+		needs: pctOfIncome(totals.needs),
+		wants: pctOfIncome(totals.wants),
+		savings: pctOfIncome(totals.savings)
 	});
-
-	let percentages = $derived({
-		needs: formatPercent(percentageValues.needs),
-		wants: formatPercent(percentageValues.wants),
-		savings: formatPercent(percentageValues.savings),
-	});
-
-	let targets = $derived({
-		needs: data.targetNeeds,
-		wants: data.targetWants,
-		savings: data.targetSavings,
-	});
-
-	let colors = $derived({
-		needs: data.colorNeeds,
-		wants: data.colorWants,
-		savings: data.colorSavings,
-	});
+	const targets = $derived({ needs: data.targetNeeds, wants: data.targetWants, savings: data.targetSavings });
+	const colors = $derived({ needs: data.colorNeeds, wants: data.colorWants, savings: data.colorSavings });
 
 	// --- CHART LIFECYCLE ---
 	const CHART_COLORS = [
@@ -192,9 +191,7 @@
 						font: { size: 9, weight: 'bold' },
 						color: (ctx) => ctx.dataset.borderColor as string,
 						formatter: (value: number) => {
-							if (value <= 0) return '';
-							const locale = data.format === 'IT' ? 'it-IT' : 'en-US';
-							return new Intl.NumberFormat(locale, { style: 'currency', currency: data.currency ?? 'EUR', maximumFractionDigits: 0 }).format(value);
+							return value > 0 ? currencyFmtRounded.format(value) : '';
 						},
 					},
 					legend: {
@@ -255,23 +252,6 @@
 			lineChart?.destroy();
 		};
 	});
-
-	function formatCurrency(value: number): string {
-		const locale = data.format === "IT" ? "it-IT" : "en-US";
-		const currency = data.currency ?? "EUR";
-		return new Intl.NumberFormat(locale, {
-			style: "currency",
-			currency,
-		}).format(value);
-	}
-
-	function formatPercent(value: number): string {
-		const locale = data.format === "IT" ? "it-IT" : "en-US";
-		return new Intl.NumberFormat(locale, {
-			minimumFractionDigits: 1,
-			maximumFractionDigits: 1,
-		}).format(value);
-	}
 </script>
 
 <div class="space-y-6 pb-20 md:pb-10">
@@ -315,7 +295,7 @@
 			<!-- KPI Grid -->
 			<div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 px-4 md:px-0">
 				<!-- Income Card -->
-				<div class="rounded-2xl bg-white p-4 shadow-sm border border-gray-100">
+				<div class="panel p-4">
 					<div class="flex items-center justify-between mb-2">
 						<span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Income</span>
 						<div class="p-1.5 rounded-lg bg-green-50 text-green-600">
@@ -333,82 +313,39 @@
 							</span>
 						</div>
 						<div class="w-full h-1 rounded-full bg-gray-100 overflow-hidden">
-							<div class="h-full rounded-full transition-all {idleMoney >= 0 ? 'bg-green-500' : 'bg-red-500'}" style="width:{Math.min(Math.max(idlePercent, 0), 100)}%"></div>
+							<div class="h-full rounded-full transition-all {idleMoney >= 0 ? 'bg-green-500' : 'bg-red-500'}" style="width:{clampPct(idlePercent)}%"></div>
 						</div>
 					</div>
 				</div>
 
-				<!-- Needs Card -->
-				<div class="rounded-2xl bg-white p-4 shadow-sm border border-gray-100">
-					<div class="flex items-center justify-between mb-2">
-						<span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Needs</span>
-						<div class="p-1.5 rounded-lg bg-gray-50" style="color:{colors.needs}">
-							<Wallet size={14} />
+				{#each kpis as k (k.key)}
+					<div class="panel p-4 {k.order}">
+						<div class="flex items-center justify-between mb-2">
+							<span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{k.label}</span>
+							<div class="p-1.5 rounded-lg bg-gray-50" style="color:{colors[k.key]}">
+								<k.icon size={14} />
+							</div>
+						</div>
+						<div class="text-2xl font-black truncate leading-none" style="color:{colors[k.key]}">
+							{formatCurrency(totals[k.key])}
+						</div>
+						<div class="mt-4 space-y-1.5">
+							<div class="flex items-center justify-end text-[10px] font-bold">
+								<span class="text-gray-700">{formatPercent(percentageValues[k.key])}%</span>
+								<span class="text-gray-300 ml-0.5">/{targets[k.key]}%</span>
+							</div>
+							<div class="w-full h-1 rounded-full bg-gray-100 overflow-hidden">
+								<div class="h-full rounded-full transition-all" style="background-color:{colors[k.key]}; width:{clampPct((percentageValues[k.key] / targets[k.key]) * 100)}%"></div>
+							</div>
 						</div>
 					</div>
-					<div class="text-2xl font-black truncate leading-none" style="color:{colors.needs}">
-						{formatCurrency(totals.needs)}
-					</div>
-					<div class="mt-4 space-y-1.5">
-						<div class="flex items-center justify-end text-[10px] font-bold">
-							<span class="text-gray-700">{percentages.needs}%</span>
-							<span class="text-gray-300 ml-0.5">/{targets.needs}%</span>
-						</div>
-						<div class="w-full h-1 rounded-full bg-gray-100 overflow-hidden">
-							<div class="h-full rounded-full transition-all" style="background-color:{colors.needs}; width:{Math.min(Math.max(percentageValues.needs / targets.needs * 100, 0), 100)}%"></div>
-						</div>
-					</div>
-				</div>
-
-				<!-- Wants Card -->
-				<div class="rounded-2xl bg-white p-4 shadow-sm border border-gray-100 order-4 lg:order-0">
-					<div class="flex items-center justify-between mb-2">
-						<span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Wants</span>
-						<div class="p-1.5 rounded-lg bg-gray-50" style="color:{colors.wants}">
-							<TrendingDown size={14} />
-						</div>
-					</div>
-					<div class="text-2xl font-black truncate leading-none" style="color:{colors.wants}">
-						{formatCurrency(totals.wants)}
-					</div>
-					<div class="mt-4 space-y-1.5">
-						<div class="flex items-center justify-end text-[10px] font-bold">
-							<span class="text-gray-700">{percentages.wants}%</span>
-							<span class="text-gray-300 ml-0.5">/{targets.wants}%</span>
-						</div>
-						<div class="w-full h-1 rounded-full bg-gray-100 overflow-hidden">
-							<div class="h-full rounded-full transition-all" style="background-color:{colors.wants}; width:{Math.min(Math.max(percentageValues.wants / targets.wants * 100, 0), 100)}%"></div>
-						</div>
-					</div>
-				</div>
-
-				<!-- Savings Card -->
-				<div class="rounded-2xl bg-white p-4 shadow-sm border border-gray-100 order-3 lg:order-0">
-					<div class="flex items-center justify-between mb-2">
-						<span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Savings</span>
-						<div class="p-1.5 rounded-lg bg-gray-50" style="color:{colors.savings}">
-							<PiggyBank size={14} />
-						</div>
-					</div>
-					<div class="text-2xl font-black truncate leading-none" style="color:{colors.savings}">
-						{formatCurrency(totals.savings)}
-					</div>
-					<div class="mt-4 space-y-1.5">
-						<div class="flex items-center justify-end text-[10px] font-bold">
-							<span class="text-gray-700">{percentages.savings}%</span>
-							<span class="text-gray-300 ml-0.5">/{targets.savings}%</span>
-						</div>
-						<div class="w-full h-1 rounded-full bg-gray-100 overflow-hidden">
-							<div class="h-full rounded-full transition-all" style="background-color:{colors.savings}; width:{Math.min(Math.max(percentageValues.savings / targets.savings * 100, 0), 100)}%"></div>
-						</div>
-					</div>
-				</div>
+				{/each}
 			</div>
 
 			<!-- Charts -->
 			<div class="grid grid-cols-1 gap-6 lg:grid-cols-2 px-4 md:px-0">
 				<div
-					class="rounded-2xl bg-white p-6 shadow-sm border border-gray-100"
+					class="panel p-6"
 				>
 					<h3
 						class="text-sm font-bold text-gray-400 uppercase tracking-widest mb-6"
@@ -421,7 +358,7 @@
 				</div>
 				
 				<div
-					class="rounded-2xl bg-white p-6 shadow-sm border border-gray-100"
+					class="panel p-6"
 				>
 					<h3
 						class="text-sm font-bold text-gray-400 uppercase tracking-widest mb-6"
@@ -445,8 +382,8 @@
 					<h3 class="font-bold text-base">Budget Insight</h3>
 					<p class="mt-1 text-sm text-gray-400 leading-relaxed">
 						Your <span class="text-white font-medium">Wants</span>
-						are at {percentages.wants}% of income (target {targets.wants}%).
-						Savings rate is {percentages.savings}% (target {targets.savings}%).
+						are at {formatPercent(percentageValues.wants)}% of income (target {targets.wants}%).
+						Savings rate is {formatPercent(percentageValues.savings)}% (target {targets.savings}%).
 						{#if percentageValues.savings < targets.savings}
 							Consider optimizing your flexible expenses to reach
 							your savings goal.

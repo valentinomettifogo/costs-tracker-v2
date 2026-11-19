@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { Category } from '$lib/types';
 	import { buildTagFilterHref } from '$lib/utils';
-	import { ChevronDown, ChevronUp, X, Filter, RotateCcw } from 'lucide-svelte';
+	import { clickOutside } from '$lib/actions';
+	import { ChevronDown, X, Filter, RotateCcw } from 'lucide-svelte';
 
 	interface Filters {
 		year: number | null;
@@ -33,20 +34,14 @@
 		totalClass = ''
 	}: Props = $props();
 
-	const monthOptions = [
-		{ value: 1, label: 'January' },
-		{ value: 2, label: 'February' },
-		{ value: 3, label: 'March' },
-		{ value: 4, label: 'April' },
-		{ value: 5, label: 'May' },
-		{ value: 6, label: 'June' },
-		{ value: 7, label: 'July' },
-		{ value: 8, label: 'August' },
-		{ value: 9, label: 'September' },
-		{ value: 10, label: 'October' },
-		{ value: 11, label: 'November' },
-		{ value: 12, label: 'December' }
-	];
+	const monthName = new Intl.DateTimeFormat('en-US', { month: 'long' });
+	const monthOptions = Array.from({ length: 12 }, (_, i) => ({
+		value: i + 1,
+		label: monthName.format(new Date(2000, i, 1))
+	}));
+
+	const typeOrder = ['needs', 'wants', 'savings', 'income'];
+	const typeLabel = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 	// ── Panel state ──────────────────────────────────────────────────────────
 	let isPanelOpen = $state(false);
@@ -57,12 +52,8 @@
 	const showTotal = $derived(totalLabel != null && !isPanelOpen);
 
 	// ── Category multi-select ────────────────────────────────────────────────
-	let selectedCategoryIds = $state<string[]>([]);
-	
-	// Sync with filters prop whenever it changes
-	$effect(() => {
-		selectedCategoryIds = filters.categoryIds;
-	});
+	// Re-syncs with the URL filters on navigation, locally overridable until then.
+	let selectedCategoryIds = $derived(filters.categoryIds);
 
 	const allSelected = $derived(selectedCategoryIds.length === categories.length && categories.length > 0);
 	const noneSelected = $derived(selectedCategoryIds.length === 0);
@@ -74,26 +65,9 @@
 			: `${selectedCategoryIds.length} out of ${categories.length}`
 	);
 
-	const typeOrder = ['needs', 'wants', 'savings', 'income'];
-	const typeLabels: Record<string, string> = {
-		needs: 'Needs',
-		wants: 'Wants',
-		savings: 'Savings',
-		income: 'Income'
-	};
-
-	const categoriesByType = $derived(
-		categories.reduce((acc, cat) => {
-			const type = cat.type || 'other';
-			if (!acc[type]) acc[type] = [];
-			acc[type].push(cat);
-			return acc;
-		}, {} as Record<string, Category[]>)
-	);
-
+	const categoriesByType = $derived(Object.groupBy(categories, (c) => c.type || 'other'));
 	const sortedTypes = $derived(
-		[...typeOrder, ...Object.keys(categoriesByType).filter((t) => !typeOrder.includes(t))]
-			.filter((type) => categoriesByType[type] && categoriesByType[type].length > 0)
+		[...new Set([...typeOrder, ...Object.keys(categoriesByType)])].filter((t) => categoriesByType[t]?.length)
 	);
 
 	function toggleMaster(checked: boolean) {
@@ -111,23 +85,6 @@
 		isPanelOpen = false;
 		isCategoryDropdownOpen = false;
 	}
-
-	function handleClickOutside(node: HTMLElement) {
-		const handleClick = (event: MouseEvent) => {
-			if (node && !node.contains(event.target as Node) && !event.defaultPrevented) {
-				isCategoryDropdownOpen = false;
-			}
-		};
-
-		document.addEventListener('click', handleClick, true);
-		return {
-			destroy() {
-				document.removeEventListener('click', handleClick, true);
-			}
-		};
-	}
-
-	const inputBaseClass = "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm transition-all focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50 disabled:text-gray-400";
 
 	// Detect if filters are actually active (excluding defaults)
 	const hasActiveFilters = $derived(
@@ -162,11 +119,7 @@
 					<span class="flex h-2 w-2 rounded-full bg-primary"></span>
 				{/if}
 			</div>
-			{#if isPanelOpen}
-				<ChevronUp size={18} class="text-gray-400" />
-			{:else}
-				<ChevronDown size={18} class="text-gray-400" />
-			{/if}
+			<ChevronDown size={18} class="text-gray-400 transition-transform {isPanelOpen ? 'rotate-180' : ''}" />
 		</button>
 	</div>
 
@@ -198,8 +151,8 @@
 
 				<!-- Year -->
 				<div class="space-y-1">
-					<label for="year" class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Year</label>
-					<select id="year" name="year" class={inputBaseClass}>
+					<label for="year" class="field-label">Year</label>
+					<select id="year" name="year" class="input-base">
 						<option value="">All</option>
 						{#each availableYears as y}
 							<option value={y} selected={filters.year === y}>{y}</option>
@@ -209,8 +162,8 @@
 
 				<!-- Month -->
 				<div class="space-y-1">
-					<label for="month" class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Month</label>
-					<select id="month" name="month" class={inputBaseClass} disabled={!filters.year}>
+					<label for="month" class="field-label">Month</label>
+					<select id="month" name="month" class="input-base" disabled={!filters.year}>
 						<option value="">All</option>
 						<option value="ytd" selected={filters.ytd}>YTD</option>
 						{#each monthOptions as m}
@@ -221,36 +174,35 @@
 
 				<!-- Type -->
 				<div class="space-y-1">
-					<label for="type" class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Type</label>
-					<select id="type" name="type" class={inputBaseClass}>
+					<label for="type" class="field-label">Type</label>
+					<select id="type" name="type" class="input-base">
 						<option value="">All</option>
-						<option value="needs" selected={filters.type === 'needs'}>Needs</option>
-						<option value="wants" selected={filters.type === 'wants'}>Wants</option>
-						<option value="income" selected={filters.type === 'income'}>Income</option>
-						<option value="savings" selected={filters.type === 'savings'}>Savings</option>
+						{#each typeOrder as t}
+							<option value={t} selected={filters.type === t}>{typeLabel(t)}</option>
+						{/each}
 					</select>
 				</div>
 
 				<!-- Category -->
-				<div class="space-y-1 relative" use:handleClickOutside>
-					<label for="category-btn" class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Category</label>
+				<div class="space-y-1 relative" use:clickOutside={() => (isCategoryDropdownOpen = false)}>
+					<label for="category-btn" class="field-label">Category</label>
 					<button
 						id="category-btn"
 						type="button"
 						onclick={() => (isCategoryDropdownOpen = !isCategoryDropdownOpen)}
-						class="{inputBaseClass} flex items-center justify-between text-left"
+						class="input-base flex items-center justify-between text-left"
 					>
 						<span class="truncate">{categoryLabel}</span>
 						<ChevronDown size={14} class="text-gray-400 shrink-0 ml-2" />
 					</button>
 
 					{#if isCategoryDropdownOpen}
-						<div class="absolute left-0 top-full z-100 mt-1 w-64 rounded-lg border border-gray-200 bg-white p-2 shadow-xl animate-in fade-in zoom-in-95 duration-100">
+						<div class="absolute left-0 top-full z-100 mt-1 w-64 rounded-lg border border-gray-200 bg-white p-2 shadow-xl">
 							<!-- Master Checkbox -->
 							<label class="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-gray-50">
 								<input
 									type="checkbox"
-									class="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary transition-all cursor-pointer"
+									class="checkbox"
 									checked={allSelected}
 									indeterminate={isPartial}
 									onchange={(e) => toggleMaster((e.currentTarget as HTMLInputElement).checked)}
@@ -261,17 +213,17 @@
 							<div class="my-1 border-t border-gray-100"></div>
 
 							<!-- Individual Categories -->
-							<div class="max-h-60 overflow-y-auto space-y-3 custom-scrollbar">
+							<div class="max-h-60 overflow-y-auto space-y-3 [scrollbar-width:thin]">
 								{#each sortedTypes as type}
 									<div class="space-y-1">
 										<div class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gray-400 bg-gray-50 rounded">
-											{typeLabels[type] || type}
+											{typeLabel(type)}
 										</div>
-										{#each categoriesByType[type] as cat (cat.id)}
+										{#each categoriesByType[type] ?? [] as cat (cat.id)}
 											<label class="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1 transition-colors hover:bg-gray-50">
 												<input
 													type="checkbox"
-													class="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary transition-all cursor-pointer"
+													class="checkbox"
 													checked={selectedCategoryIds.includes(cat.id)}
 													onchange={(e) => toggleCategory(cat.id, (e.currentTarget as HTMLInputElement).checked)}
 												/>
@@ -287,14 +239,14 @@
 
 				<!-- Search -->
 				<div class="space-y-1">
-					<label for="q" class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Search</label>
+					<label for="q" class="field-label">Search</label>
 					<input
 						id="q"
 						type="search"
 						name="q"
 						placeholder="Description or amount..."
 						value={filters.query}
-						class={inputBaseClass}
+						class="input-base"
 					/>
 				</div>
 
@@ -318,19 +270,3 @@
 		</div>
 	{/if}
 </div>
-
-<style>
-	.custom-scrollbar::-webkit-scrollbar {
-		width: 4px;
-	}
-	.custom-scrollbar::-webkit-scrollbar-track {
-		background: transparent;
-	}
-	.custom-scrollbar::-webkit-scrollbar-thumb {
-		background: #e5e7eb;
-		border-radius: 10px;
-	}
-	.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-		background: #d1d5db;
-	}
-</style>

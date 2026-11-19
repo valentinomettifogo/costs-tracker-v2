@@ -9,6 +9,7 @@
 	import LandingPage from '$lib/components/LandingPage.svelte';
 	import MovementFormModal from '$lib/components/MovementFormModal.svelte';
 	import { buildTagFilterHref } from '$lib/utils';
+	import { formatDate, localeFor } from '$lib/format';
 
 	let { data, form } = $props();
 	let showMovementForm = $state(false);
@@ -19,20 +20,12 @@
 	let pendingDeleteLabel = $state('');
 	let deleteFormEl = $state<HTMLFormElement | undefined>();
 
-	const typeBadgeClass: Record<string, string> = {
-		income: 'bg-green-100 text-green-700 border-green-200'
-	};
+	const numberFormat = $derived(
+		new Intl.NumberFormat(localeFor(data.activeSpace?.format), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+	);
 
-	function typeBadgeStyle(type: string | null | undefined): string {
-		const s = data.activeSpace;
-		if (!s || !type || type === 'income') return '';
-		const map: Record<string, string> = {
-			needs: s.color_needs,
-			wants: s.color_wants,
-			savings: s.color_savings
-		};
-		const color = map[type];
-		return color ? `background-color:${color}15; color:${color}; border-color:${color}30` : '';
+	function formatAmount(amount: number): string {
+		return `${amount >= 0 ? '+' : '−'}${numberFormat.format(Math.abs(amount))}`;
 	}
 
 	function amountClass(amount: number, type?: string | null): string {
@@ -40,22 +33,16 @@
 		return amount >= 0 ? 'text-green-600' : 'text-red-600';
 	}
 
-	function formatAmount(amount: number): string {
-		const locale = data.activeSpace?.format === 'EN' ? 'en-US' : 'it-IT';
-		const sign = amount >= 0 ? '+' : '−';
-		const formatted = new Intl.NumberFormat(locale, {
-			minimumFractionDigits: 2,
-			maximumFractionDigits: 2
-		}).format(Math.abs(amount));
-		return `${sign}${formatted}`;
+	/** Badge colours come from the space settings; income is always green. */
+	function typeBadgeStyle(type: string): string {
+		const color = (data.activeSpace as Record<string, unknown> | null)?.[`color_${type}`];
+		return type !== 'income' && typeof color === 'string'
+			? `background-color:${color}15; color:${color}; border-color:${color}30`
+			: '';
 	}
 
-	function formatDate(dateStr: string): string {
-		const [y, m, d] = dateStr.split('-');
-		return `${d}/${m}/${y}`;
-	}
+	const memberName = (uid: string) => data.membersMap[uid] ?? uid.slice(0, 8);
 
-	const movementError = $derived((form as { movementError?: string } | undefined)?.movementError);
 	const movementAction = $derived((form as { movementAction?: string } | undefined)?.movementAction);
 	const hasMore = $derived(data.totalMovements > data.limit);
 	const loadMoreHref = $derived(
@@ -134,7 +121,7 @@
 		</div>
 
 		<!-- Transactions -->
-		<section class="rounded-2xl bg-white p-1 shadow-sm border border-gray-100 overflow-visible">
+		<section class="panel p-1 overflow-visible">
 			<TransactionFilters
 				filters={data.filters}
 				availableYears={data.availableYears}
@@ -165,7 +152,7 @@
 
 				{#snippet typeBadge(type: string)}
 					<span
-						class="badge border {typeBadgeClass[type] ?? 'bg-gray-50 text-gray-500 border-gray-100'}"
+						class="badge border {type === 'income' ? 'border-green-200 bg-green-100 text-green-700' : 'border-gray-100 bg-gray-50 text-gray-500'}"
 						style={typeBadgeStyle(type)}
 					>
 						{type}
@@ -220,7 +207,7 @@
 										{#if cat?.type}{@render typeBadge(cat.type)}{/if}
 									</td>
 									<td class="px-4 py-3 text-xs font-medium text-gray-500">
-										{m.expense_user_id ? (data.membersMap[m.expense_user_id] ?? m.expense_user_id.slice(0, 8)) : ''}
+										{m.expense_user_id ? memberName(m.expense_user_id) : ''}
 									</td>
 									<td class="px-4 py-3">{@render tagBadges(m)}</td>
 									<td class="px-4 py-3">
@@ -261,11 +248,7 @@
 							{/if}
 							
 							<!-- Row 3: Tags -->
-							{#if m.tags?.length}
-								<div class="flex flex-wrap items-center gap-1.5">
-									{@render tagBadges(m)}
-								</div>
-							{/if}
+							{@render tagBadges(m)}
 
 							<!-- Row 4: Footer (Date, User, Actions) -->
 							<div class="flex items-center justify-between gap-1">
@@ -273,7 +256,7 @@
 									<span class="whitespace-nowrap">{formatDate(m.date)}</span>
 									{#if m.expense_user_id}
 										<span class="h-1 w-1 rounded-full bg-gray-200 shrink-0"></span>
-										<span class="wrap-break-words">{data.membersMap[m.expense_user_id] ?? m.expense_user_id.slice(0, 8)}</span>
+										<span class="wrap-break-words">{memberName(m.expense_user_id)}</span>
 									{/if}
 								</div>
 								<div class="flex items-center gap-1 shrink-0">

@@ -75,7 +75,7 @@
 				name="confirmation"
 				type="email"
 				autocomplete="off"
-				class="input-base w-full"
+				class="input-base"
 				bind:value={confirmation}
 			/>
 
@@ -85,7 +85,7 @@
 
 			<button
 				type="submit"
-				class="btn bg-red-600 text-white hover:bg-red-700"
+				class="btn btn-error"
 				disabled={!canDelete || isSubmitting}
 			>
 				{isSubmitting ? 'Deleting…' : 'Delete my account'}

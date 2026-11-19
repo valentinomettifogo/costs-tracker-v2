@@ -50,7 +50,7 @@
 	<meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 
-<div class="min-h-screen bg-base-200 text-base-content">
+<div class="min-h-dvh">
 	<Navbar
 		user={data.user}
 		role={data.role}

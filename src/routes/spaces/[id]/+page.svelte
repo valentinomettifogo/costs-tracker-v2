@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Pencil, X, Check, Copy, RefreshCw, Trash2, Shield, User, Tag, Settings, CreditCard, Users, Link as LinkIcon, AlertCircle, CheckCircle2 } from 'lucide-svelte';
+	import { Pencil, X, Check, Copy, RefreshCw, Trash2, Tag, Settings, Users, Link as LinkIcon, AlertCircle, CheckCircle2 } from 'lucide-svelte';
 
 	let { data, form } = $props();
 	let editingSpace = $state(false);
@@ -14,6 +14,9 @@
 		{ value: 'income', label: 'Income' },
 		{ value: 'savings', label: 'Savings' }
 	];
+
+	const budgetTypes = categoryTypes.filter((t) => t.value !== 'income') as { value: 'needs' | 'wants' | 'savings'; label: string }[];
+	const space = $derived(data.space);
 
 	const typeBadgeClass: Record<string, string> = {
 		needs: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -80,7 +83,7 @@
 	<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
 		<div class="lg:col-span-2 space-y-6">
 			<!-- Space Settings -->
-			<section class="rounded-2xl bg-white shadow-sm border border-gray-100 overflow-hidden">
+			<section class="panel overflow-hidden">
 				<div class="flex items-center justify-between border-b border-gray-50 px-6 py-4">
 					<div class="flex items-center gap-2">
 						<Settings size={18} class="text-gray-400" />
@@ -109,13 +112,13 @@
 					{#if editingSpace}
 						<form method="POST" action="?/updateSpace" class="space-y-6">
 							<div class="space-y-1">
-								<label for="name" class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Name</label>
+								<label for="name" class="field-label">Name</label>
 								<input id="name" class="input-base" name="name" value={data.space.name} required />
 							</div>
 
 							<div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
 								<div class="space-y-1">
-									<label for="currency" class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Currency</label>
+									<label for="currency" class="field-label">Currency</label>
 									<select id="currency" class="input-base" name="currency">
 										<option value="EUR" selected={data.space.currency === 'EUR'}>EUR €</option>
 										<option value="USD" selected={data.space.currency === 'USD'}>USD $</option>
@@ -123,7 +126,7 @@
 									</select>
 								</div>
 								<div class="space-y-1">
-									<label for="format" class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Format</label>
+									<label for="format" class="field-label">Format</label>
 									<select id="format" class="input-base" name="format">
 										<option value="IT" selected={data.space.format === 'IT'}>IT (1.000,00)</option>
 										<option value="EN" selected={data.space.format === 'EN'}>EN (1,000.00)</option>
@@ -134,45 +137,27 @@
 							<div class="pt-2">
 								<h3 class="text-xs font-bold text-gray-400 uppercase tracking-[0.2em] mb-4">Budget Targets (%)</h3>
 								<div class="grid grid-cols-3 gap-4">
-									<div class="space-y-1">
-										<label for="t_needs" class="text-[10px] font-bold text-gray-400 uppercase">Needs</label>
-										<input id="t_needs" class="input-base" type="number" name="target_needs" min="0" max="100" value={data.space.target_needs} required />
-									</div>
-									<div class="space-y-1">
-										<label for="t_wants" class="text-[10px] font-bold text-gray-400 uppercase">Wants</label>
-										<input id="t_wants" class="input-base" type="number" name="target_wants" min="0" max="100" value={data.space.target_wants} required />
-									</div>
-									<div class="space-y-1">
-										<label for="t_savings" class="text-[10px] font-bold text-gray-400 uppercase">Savings</label>
-										<input id="t_savings" class="input-base" type="number" name="target_savings" min="0" max="100" value={data.space.target_savings} required />
-									</div>
+									{#each budgetTypes as t}
+										<div class="space-y-1">
+											<label for="t_{t.value}" class="text-[10px] font-bold text-gray-400 uppercase">{t.label}</label>
+											<input id="t_{t.value}" class="input-base" type="number" name="target_{t.value}" min="0" max="100" value={space[`target_${t.value}`]} required />
+										</div>
+									{/each}
 								</div>
 							</div>
 
 							<div class="pt-2">
 								<h3 class="text-xs font-bold text-gray-400 uppercase tracking-[0.2em] mb-4">Category Colors</h3>
 								<div class="grid grid-cols-3 gap-4">
-									<div class="space-y-1">
-										<label for="c_needs" class="text-[10px] font-bold text-gray-400 uppercase">Needs</label>
-										<div class="h-10 rounded-lg border border-gray-200 p-1 bg-white relative">
-											<input id="c_needs" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" type="color" name="color_needs" value={data.space.color_needs} />
-											<div class="w-full h-full rounded" style="background-color: {data.space.color_needs}"></div>
+									{#each budgetTypes as t}
+										<div class="space-y-1">
+											<label for="c_{t.value}" class="text-[10px] font-bold text-gray-400 uppercase">{t.label}</label>
+											<div class="h-10 rounded-lg border border-gray-200 p-1 bg-white relative">
+												<input id="c_{t.value}" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" type="color" name="color_{t.value}" value={space[`color_${t.value}`]} />
+												<div class="w-full h-full rounded" style="background-color: {space[`color_${t.value}`]}"></div>
+											</div>
 										</div>
-									</div>
-									<div class="space-y-1">
-										<label for="c_wants" class="text-[10px] font-bold text-gray-400 uppercase">Wants</label>
-										<div class="h-10 rounded-lg border border-gray-200 p-1 bg-white relative">
-											<input id="c_wants" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" type="color" name="color_wants" value={data.space.color_wants} />
-											<div class="w-full h-full rounded" style="background-color: {data.space.color_wants}"></div>
-										</div>
-									</div>
-									<div class="space-y-1">
-										<label for="c_savings" class="text-[10px] font-bold text-gray-400 uppercase">Savings</label>
-										<div class="h-10 rounded-lg border border-gray-200 p-1 bg-white relative">
-											<input id="c_savings" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" type="color" name="color_savings" value={data.space.color_savings} />
-											<div class="w-full h-full rounded" style="background-color: {data.space.color_savings}"></div>
-										</div>
-									</div>
+									{/each}
 								</div>
 							</div>
 
@@ -191,18 +176,12 @@
 							<div class="space-y-4 sm:col-span-3">
 								<span class="text-xs font-bold text-gray-400 uppercase tracking-wider block">Budget targets & colors</span>
 								<div class="flex flex-wrap gap-4">
-									<div class="flex items-center gap-2 rounded-full border border-gray-100 bg-gray-50 px-3 py-1.5">
-										<div class="h-3 w-3 rounded-full" style="background-color: {data.space.color_needs}"></div>
-										<span class="text-sm font-bold text-gray-700">Needs {data.space.target_needs}%</span>
-									</div>
-									<div class="flex items-center gap-2 rounded-full border border-gray-100 bg-gray-50 px-3 py-1.5">
-										<div class="h-3 w-3 rounded-full" style="background-color: {data.space.color_wants}"></div>
-										<span class="text-sm font-bold text-gray-700">Wants {data.space.target_wants}%</span>
-									</div>
-									<div class="flex items-center gap-2 rounded-full border border-gray-100 bg-gray-50 px-3 py-1.5">
-										<div class="h-3 w-3 rounded-full" style="background-color: {data.space.color_savings}"></div>
-										<span class="text-sm font-bold text-gray-700">Savings {data.space.target_savings}%</span>
-									</div>
+									{#each budgetTypes as t}
+										<div class="flex items-center gap-2 rounded-full border border-gray-100 bg-gray-50 px-3 py-1.5">
+											<div class="h-3 w-3 rounded-full" style="background-color: {space[`color_${t.value}`]}"></div>
+											<span class="text-sm font-bold text-gray-700">{t.label} {space[`target_${t.value}`]}%</span>
+										</div>
+									{/each}
 								</div>
 							</div>
 						</div>
@@ -211,7 +190,7 @@
 			</section>
 
 			<!-- Categories -->
-			<section class="rounded-2xl bg-white shadow-sm border border-gray-100 overflow-hidden">
+			<section class="panel overflow-hidden">
 				<div class="flex items-center justify-between border-b border-gray-50 px-6 py-4">
 					<div class="flex items-center gap-2">
 						<Tag size={18} class="text-gray-400" />
@@ -236,7 +215,7 @@
 						<form
 							method="POST"
 							action="?/createCategory"
-							class="mb-8 p-5 rounded-xl bg-gray-50 border border-gray-100 space-y-4 animate-in fade-in slide-in-from-top-4 duration-200"
+							class="mb-8 p-5 rounded-xl bg-gray-50 border border-gray-100 space-y-4"
 						>
 							<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 								<div class="space-y-1">
@@ -273,7 +252,7 @@
 										<form
 											method="POST"
 											action="?/updateCategory"
-											class="flex flex-col gap-3 sm:flex-row sm:items-end animate-in fade-in duration-100"
+											class="flex flex-col gap-3 sm:flex-row sm:items-end"
 										>
 											<input type="hidden" name="id" value={cat.id} />
 											<div class="flex-1 space-y-1">
@@ -346,7 +325,7 @@
 		<div class="space-y-6">
 			<!-- Members (owner only) -->
 			{#if data.space.owner_id === data.userId}
-				<section class="rounded-2xl bg-white shadow-sm border border-gray-100 overflow-hidden">
+				<section class="panel overflow-hidden">
 					<div class="flex items-center gap-2 border-b border-gray-50 px-6 py-4">
 						<Users size={18} class="text-gray-400" />
 						<h2 class="text-lg font-bold text-gray-900">Members</h2>
@@ -389,7 +368,7 @@
 				</section>
 
 				<!-- Invite link (owner only) -->
-				<section class="rounded-2xl bg-white shadow-sm border border-gray-100 overflow-hidden">
+				<section class="panel overflow-hidden">
 					<div class="flex items-center gap-2 border-b border-gray-50 px-6 py-4">
 						<LinkIcon size={18} class="text-gray-400" />
 						<h2 class="text-lg font-bold text-gray-900">Invite link</h2>

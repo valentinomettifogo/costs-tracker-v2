@@ -55,7 +55,7 @@
 			<input type="hidden" name="redirectTo" value={data.redirectTo} />
 
 			<div class="space-y-1">
-				<label for="email" class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Email address</label>
+				<label for="email" class="field-label">Email address</label>
 				<div class="relative">
 					<Mail class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
 					<input
@@ -72,7 +72,7 @@
 			</div>
 
 			<div class="space-y-1">
-				<label for="password" class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Password</label>
+				<label for="password" class="field-label">Password</label>
 				<div class="relative">
 					<Lock class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
 					<input

@@ -20,7 +20,7 @@
 	</div>
 
 	{#if showForm}
-		<section class="mx-4 md:mx-0 rounded-2xl bg-white p-6 shadow-sm border border-gray-100 animate-in fade-in slide-in-from-top-4 duration-200">
+		<section class="mx-4 md:mx-0 panel p-6">
 			<div class="mb-6">
 				<h2 class="text-xl font-bold text-gray-900">Create new space</h2>
 				<p class="text-sm text-gray-500 mt-1">Set up a new workspace for your expenses.</p>
@@ -34,7 +34,7 @@
 
 			<form method="POST" action="?/create" class="space-y-6">
 				<div class="space-y-1">
-					<label for="name" class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Space Name</label>
+					<label for="name" class="field-label">Space Name</label>
 					<div class="relative">
 						<Layout class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
 						<input 
@@ -49,7 +49,7 @@
 
 				<div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
 					<div class="space-y-1">
-						<label for="currency" class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Currency</label>
+						<label for="currency" class="field-label">Currency</label>
 						<div class="relative">
 							<Coins class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
 							<select id="currency" class="input-base pl-10" name="currency">
@@ -61,7 +61,7 @@
 					</div>
 
 					<div class="space-y-1">
-						<label for="format" class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Number format</label>
+						<label for="format" class="field-label">Number format</label>
 						<div class="relative">
 							<Globe class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
 							<select id="format" class="input-base pl-10" name="format">
@@ -89,7 +89,7 @@
 	{:else}
 		<div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 px-4 md:px-0">
 			{#each data.spaces as space (space.id)}
-				<div class="group relative rounded-2xl bg-white p-6 shadow-sm border border-gray-100 transition-all hover:shadow-md hover:border-primary/20">
+				<div class="group relative panel p-6 transition-all hover:shadow-md hover:border-primary/20">
 					<div class="flex items-start justify-between gap-4">
 						<div class="min-w-0 flex-1">
 							<a href="/spaces/{space.id}" class="block group-hover:text-primary transition-colors">

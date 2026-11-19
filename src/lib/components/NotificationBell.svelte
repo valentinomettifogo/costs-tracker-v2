@@ -3,6 +3,8 @@
 	import type { Notification } from '$lib/types';
 	import { Bell } from 'lucide-svelte';
 	import { onMount } from 'svelte';
+	import { clickOutside } from '$lib/actions';
+	import { formatDate, formatDateTime } from '$lib/format';
 	import {
 		isPushSupported,
 		isIosBrowserNotInstalled,
@@ -135,52 +137,17 @@
 		await fetch('/notifications', { method: 'DELETE' });
 	}
 
-	function handleClickOutside(node: HTMLElement) {
-		const handleClick = (event: MouseEvent) => {
-			const target = event.target as HTMLElement;
-			if (!target) return;
-
-			// Ignore if the clicked element was removed from the DOM (e.g. by a Svelte update)
-			if (!document.body.contains(target)) return;
-
-			if (node && !node.contains(target) && !event.defaultPrevented) {
-				isOpen = false;
-			}
-		};
-		document.addEventListener('click', handleClick, true);
-		return {
-			destroy() {
-				document.removeEventListener('click', handleClick, true);
-			}
-		};
-	}
-
-	function formatNotifDate(isoStr: string): string {
-		const d = new Date(isoStr);
-		const day = String(d.getDate()).padStart(2, '0');
-		const month = String(d.getMonth() + 1).padStart(2, '0');
-		const year = d.getFullYear();
-		const hours = String(d.getHours()).padStart(2, '0');
-		const minutes = String(d.getMinutes()).padStart(2, '0');
-		return `${day}/${month}/${year} · ${hours}:${minutes}`;
-	}
-
-	function formatMovementDate(dateStr: string): string {
-		// movement_date is a pure DATE (YYYY-MM-DD). Split the string directly
-		// instead of new Date(), which would shift the day across timezones.
-		const [year, month, day] = dateStr.split('-');
-		return `${day}/${month}/${year}`;
-	}
+	const eur = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 
 	function getNotificationContent(n: Notification) {
-		const amount = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format(n.amount);
+		const amount = eur.format(n.amount);
 		const title = n.amount > 0 ? 'New income' : 'New expense';
 		const message = `${n.actor_name} added ${amount} in ${n.category_name ?? 'uncategorized'} (${n.space_name})`;
 		return { title, message };
 	}
 </script>
 
-<div class="relative inline-block" use:handleClickOutside>
+<div class="relative inline-block" use:clickOutside={() => (isOpen = false)}>
 	<button
 		type="button"
 		class="relative flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 transition-all hover:bg-gray-50 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -196,7 +163,7 @@
 	</button>
 
 	{#if isOpen}
-		<div class="absolute right-0 mt-2 w-80 origin-top-right rounded-xl border border-gray-200 bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-100 z-60">
+		<div class="absolute right-0 mt-2 w-80 origin-top-right rounded-xl border border-gray-200 bg-white shadow-2xl z-60">
 			<div class="flex items-center justify-between border-b border-gray-100 px-4 py-3">
 				<h3 class="text-sm font-bold text-gray-900">Notifications</h3>
 				{#if mergedNotifications.length > 0}
@@ -229,10 +196,10 @@
 									<p class="mt-1 text-[11px] italic text-gray-400">"{n.description}"</p>
 								{/if}
 								{#if n.movement_date}
-									<p class="mt-1 text-xs font-medium text-gray-700">📅 {formatMovementDate(n.movement_date)}</p>
+									<p class="mt-1 text-xs font-medium text-gray-700">📅 {formatDate(n.movement_date)}</p>
 								{/if}
 								<p class="mt-2 text-[10px] text-gray-400 font-medium uppercase tracking-wider">
-									{formatNotifDate(n.created_at)}
+									{formatDateTime(n.created_at)}
 								</p>
 								{#if !n.read}
 									<span class="absolute left-1.5 top-5 h-1.5 w-1.5 rounded-full bg-primary"></span>

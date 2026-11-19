@@ -43,12 +43,12 @@
 </script>
 
 {#if offline}
-	<div class="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
+	<div class="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
 		<h1 class="text-xl font-semibold text-gray-900">You're offline</h1>
 		<p class="text-sm text-gray-500">Check your connection and try again.</p>
 		<button
 			type="button"
-			class="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white"
+			class="btn btn-primary"
 			onclick={() => location.reload()}
 		>
 			Retry

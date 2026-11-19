@@ -1,6 +1,12 @@
 <script lang="ts">
     import { page } from '$app/state';
-    import { CreditCard, Users, Smartphone, BarChart3, ShieldCheck, Zap } from 'lucide-svelte';
+    import { CreditCard, Users, Smartphone } from 'lucide-svelte';
+
+    const features = [
+        { icon: Users, title: 'Shared spaces', text: 'Create separate spaces for home, travel, or projects. Invite others and track shared expenses in real-time.' },
+        { icon: CreditCard, title: 'Categories & tags', text: 'Organize your spending with custom categories and searchable tags. Know exactly where your money goes.' },
+        { icon: Smartphone, title: 'Mobile-first', text: 'Designed for the web but optimized for your phone. Add expenses on the go with our fast, PWA-ready interface.' }
+    ];
 
     const isAccountDeleted = $derived(page.url.searchParams.get('account_deleted') === '1');
 </script>
@@ -46,38 +52,15 @@
         </div>
         
         <div class="grid grid-cols-1 gap-8 md:grid-cols-3">
-            <!-- Feature 1 -->
-            <div class="group rounded-2xl border border-gray-100 bg-white p-8 shadow-sm transition-all hover:shadow-md hover:border-primary/20">
-                <div class="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-white">
-                    <Users size={24} />
+            {#each features as f (f.title)}
+                <div class="group rounded-2xl border border-gray-100 bg-white p-8 shadow-sm transition-all hover:shadow-md hover:border-primary/20">
+                    <div class="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-white">
+                        <f.icon size={24} />
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-900">{f.title}</h3>
+                    <p class="mt-3 text-gray-600 leading-relaxed">{f.text}</p>
                 </div>
-                <h3 class="text-xl font-bold text-gray-900">Shared spaces</h3>
-                <p class="mt-3 text-gray-600 leading-relaxed">
-                    Create separate spaces for home, travel, or projects. Invite others and track shared expenses in real-time.
-                </p>
-            </div>
-
-            <!-- Feature 2 -->
-            <div class="group rounded-2xl border border-gray-100 bg-white p-8 shadow-sm transition-all hover:shadow-md hover:border-primary/20">
-                <div class="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-white">
-                    <CreditCard size={24} />
-                </div>
-                <h3 class="text-xl font-bold text-gray-900">Categories & tags</h3>
-                <p class="mt-3 text-gray-600 leading-relaxed">
-                    Organize your spending with custom categories and searchable tags. Know exactly where your money goes.
-                </p>
-            </div>
-
-            <!-- Feature 3 -->
-            <div class="group rounded-2xl border border-gray-100 bg-white p-8 shadow-sm transition-all hover:shadow-md hover:border-primary/20">
-                <div class="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-white">
-                    <Smartphone size={24} />
-                </div>
-                <h3 class="text-xl font-bold text-gray-900">Mobile-first</h3>
-                <p class="mt-3 text-gray-600 leading-relaxed">
-                    Designed for the web but optimized for your phone. Add expenses on the go with our fast, PWA-ready interface.
-                </p>
-            </div>
+            {/each}
         </div>
     </section>
 
