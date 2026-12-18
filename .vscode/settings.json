@@ -1,35 +1,24 @@
 {
-	"files.associations": {
-		"*.css": "tailwindcss"
-	},
-	"workbench.colorCustomizations": {
-		"activityBar.activeBackground": "#70169d",
-		"activityBar.activeBorder": "#e7e7e7",
-		"activityBar.background": "#70169d",
-		"activityBar.foreground": "#e7e7e7",
-		"activityBar.inactiveForeground": "#e7e7e799",
-		"activityBarBadge.background": "#000000",
-		"activityBarBadge.foreground": "#e7e7e7",
-		"activityBarTop.activeBackground": "#70169d",
-		"activityBarTop.activeBorder": "#e7e7e7",
-		"activityBarTop.background": "#70169d",
-		"activityBarTop.foreground": "#e7e7e7",
-		"activityBarTop.inactiveForeground": "#e7e7e799",
-		"commandCenter.border": "#e7e7e799",
-		"commandCenter.foreground": "#e7e7e7",
-		"sash.hoverBorder": "#70169d",
-		"statusBar.background": "#501070",
-		"statusBar.debuggingBackground": "#501070",
-		"statusBar.debuggingForeground": "#e7e7e7",
-		"statusBar.foreground": "#e7e7e7",
-		"statusBar.inactiveBackground": "#501070",
-		"statusBarItem.hoverBackground": "#70169d",
-		"statusBarItem.remoteBackground": "#8b6414",
-		"statusBarItem.remoteForeground": "#e7e7e7",
-		"titleBar.activeBackground": "#501070",
-		"titleBar.activeForeground": "#e7e7e7",
-		"titleBar.inactiveBackground": "#50107099",
-		"titleBar.inactiveForeground": "#e7e7e799"
-	},
-	"peacock.color": "#501070"
+    "files.associations": {
+        "*.css": "tailwindcss"
+    },
+    "workbench.colorCustomizations": {
+        "commandCenter.border": "#e7e7e799",
+        "commandCenter.foreground": "#e7e7e7",
+        "sash.hoverBorder": "#70169d",
+        "statusBar.background": "#501070",
+        "statusBar.debuggingBackground": "#501070",
+        "statusBar.debuggingForeground": "#e7e7e7",
+        "statusBar.foreground": "#e7e7e7",
+        "statusBar.inactiveBackground": "#501070",
+        "statusBarItem.hoverBackground": "#70169d",
+        "statusBarItem.remoteBackground": "#705010",
+        "statusBarItem.remoteForeground": "#e7e7e7",
+        "titleBar.activeBackground": "#501070",
+        "titleBar.activeForeground": "#e7e7e7",
+        "titleBar.inactiveBackground": "#50107099",
+        "titleBar.inactiveForeground": "#e7e7e799"
+    },
+    "peacock.affectActivityBar": false,
+    "peacock.color": "#501070"
 }
