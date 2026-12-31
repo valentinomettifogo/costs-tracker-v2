@@ -20,9 +20,10 @@ npm run dev          # start dev server (host mode)
 npm run build        # production build
 npm run check        # type-check with svelte-check
 npm run check:watch  # type-check in watch mode
+npm test             # unit tests (vitest, in tests/)
 ```
 
-There is no test suite and no lint script beyond `svelte-check`.
+Tests cover pure logic and access checks only. There is no lint script beyond `svelte-check`.
 
 ## Architecture
 
@@ -30,7 +31,7 @@ There is no test suite and no lint script beyond `svelte-check`.
 
 - **Browser client** — `src/lib/supabaseClient.ts`, uses the publishable key, safe for client-side use.
 - **Server client** — created per-request in `src/hooks.server.ts` via `@supabase/ssr`, attached to `event.locals.supabase`.
-- **Admin client** — lazy singleton in `src/lib/server/auth.ts`, uses the service role key, bypasses RLS. Required for writes that cross user boundaries (notifications, movement inserts, invite validation).
+- **Admin client** — lazy singleton in `src/lib/server/auth.ts`, uses the service role key, bypasses RLS. Required for writes that cross user boundaries (notifications, movement inserts, invite validation). Every write made with it must first check membership with `isSpaceMember()` (or ownership).
 
 ### Request lifecycle
 
@@ -40,11 +41,19 @@ There is no test suite and no lint script beyond `svelte-check`.
 
 ### Active space
 
-The currently selected space ID is stored in `user.user_metadata.active_space_id` (Supabase user metadata). Every load function reads this to scope all queries.
+The currently selected space ID is stored in `user.user_metadata.active_space_id` (Supabase user metadata). Every load function reads this to scope all queries. Users can edit their own metadata through the Supabase API, so never treat it as proof of access.
 
 ### Category types and amount sign
 
-Categories have a `type` field: `needs | wants | income | savings`. When a movement is created or updated, `resolveCategorySign()` (`src/lib/server/movements.ts`) applies `+1` for income and `-1` for all expense types. The `invert_sign` form field allows overriding the sign (used for refunds/corrections).
+Categories have a `type` field: `needs | wants | income | savings`. When a movement is created or updated, `signedAmount()` (`src/lib/server/movementService.ts`) applies `+1` for income and `-1` for all expense types. The `invert_sign` form field allows overriding the sign (used for refunds/corrections).
+
+### Movement writes
+
+`src/lib/server/movementService.ts` creates, updates and deletes movements for both the form actions and the MCP server: access checks, sign, recurrence and notifications live only there.
+
+### MCP server
+
+`POST /mcp` lets Claude use the app as its own Supabase user (setup and limits in `docs/MCP.md`). It is off until `MCP_KEY` is set. Reads go through that user's session, so RLS applies; it can edit only the movements it created.
 
 ### Recurring movements
 
@@ -72,6 +81,7 @@ The statistics page (`src/routes/statistics/+page.server.ts`) fetches raw moveme
 PUBLIC_SUPABASE_URL
 PUBLIC_SUPABASE_PUBLISHABLE_KEY   # safe for browser
 SUPABASE_SERVICE_ROLE_KEY         # server only, never expose to client
+MCP_KEY, MCP_EMAIL, MCP_PASSWORD  # optional, server only: MCP server for Claude
 ```
 
 ## Database

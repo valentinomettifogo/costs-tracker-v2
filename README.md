@@ -27,6 +27,7 @@ Web app for tracking personal and shared expenses with spaces, categories, invit
 	- category
 	- description search
 	- tag filter
+- MCP server to use the app from Claude ([setup](docs/MCP.md))
 - Responsive UI with mobile bottom navigation
 - Role-aware admin area (admin role required)
 
@@ -65,6 +66,7 @@ Other commands:
 npm run build        # production build
 npm run preview      # preview production build
 npm run check        # type-check with svelte-check
+npm test             # unit tests (vitest)
 npm run check:watch  # type-check in watch mode
 ```
 
