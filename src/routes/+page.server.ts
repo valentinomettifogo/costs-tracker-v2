@@ -1,13 +1,19 @@
 import { fail, redirect } from '@sveltejs/kit';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
 import type { Actions, PageServerLoad } from './$types';
 import { getAdminClient } from '$lib/server/auth';
-import { sendPushToUsers } from '$lib/server/push';
-import { withCache, resolveCategorySign, buildAvailableYearsFromRange } from '$lib/server/movements';
+import {
+	MovementError,
+	createMovement,
+	updateMovement,
+	deleteMovement,
+	type MovementInput
+} from '$lib/server/movementService';
+import { withCache, buildAvailableYearsFromRange } from '$lib/server/movements';
 import {
 	parseUrlFilters,
-	buildDateRange,
-	buildMovementSearchFilter,
+	applyMovementFilters,
+	toMovementCriteria,
 	type ParsedFilters
 } from '$lib/server/filters';
 
@@ -66,46 +72,6 @@ export type MovementRow = {
 	costs_categories: { id: string; name: string; type: string } | null;
 };
 
-// Minimal chainable shape shared by the costs_movements query builders so the
-// filter helper can stay generic without depending on internal Supabase types.
-interface MovementFilterBuilder {
-	gte(column: string, value: string): this;
-	lte(column: string, value: string): this;
-	in(column: string, values: string[]): this;
-	eq(column: string, value: string): this;
-	ilike(column: string, pattern: string): this;
-	or(filters: string): this;
-	contains(column: string, value: string[]): this;
-}
-
-// Applies the shared URL-driven filters (date range, category, type, search,
-// tag) to a costs_movements query. Used by both the paginated movements query
-// and the filtered-total sum query so they never diverge.
-function applyMovementFilters<T extends MovementFilterBuilder>(
-	query: T,
-	filters: ParsedFilters
-): T {
-	const today = new Date();
-	const { fromDate, toDate } = buildDateRange(
-		filters.year,
-		filters.month,
-		filters.ytd,
-		today.getUTCFullYear(),
-		today.toISOString().slice(0, 10)
-	);
-
-	let q = query;
-	if (fromDate) q = q.gte('date', fromDate);
-	if (toDate) q = q.lte('date', toDate);
-	if (filters.categoryIds.length > 0) q = q.in('category_id', filters.categoryIds);
-	if (filters.type) q = q.eq('costs_categories.type', filters.type);
-	const search = buildMovementSearchFilter(filters.query);
-	if (search) q = search.mode === 'combined' ? q.or(search.filter) : q.ilike('description', search.pattern);
-	if (filters.tag) q = q.contains('tags', [filters.tag]);
-
-	return q;
-}
-
 function runMovementsQuery(
 	supabase: SupabaseClient,
 	activeSpaceId: string,
@@ -123,7 +89,7 @@ function runMovementsQuery(
 		.eq('space_id', activeSpaceId)
 		.order('date', { ascending: false });
 
-	return applyMovementFilters(query, filters).range(0, limit - 1);
+	return applyMovementFilters(query, toMovementCriteria(filters)).range(0, limit - 1);
 }
 
 // Fetches the `amount` of every row matching the filters (no pagination) so the
@@ -141,7 +107,7 @@ async function fetchFilteredTotal(
 		.select(`amount, ${categoryRelation}(type)`)
 		.eq('space_id', activeSpaceId);
 
-	const { data, error } = await applyMovementFilters(query, filters);
+	const { data, error } = await applyMovementFilters(query, toMovementCriteria(filters));
 	if (error) {
 		console.error('[filtered total]', error);
 		return 0;
@@ -279,233 +245,68 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 // ─── Shared action utilities ──────────────────────────────────────────────────
 
-async function getAuthContext(locals: App.Locals) {
-	const { user } = await locals.safeGetSession();
-	const activeSpaceId = (user?.user_metadata?.active_space_id as string | undefined) ?? null;
-	return { user: user ?? null, activeSpaceId };
-}
-
-function parseMovementForm(formData: FormData) {
-	const amount = parseFloat(String(formData.get('amount') ?? '').replace(',', '.'));
-	const date = String(formData.get('date') ?? '').trim();
-	const description = String(formData.get('description') ?? '').trim() || null;
-	const category_id = String(formData.get('category_id') ?? '').trim() || null;
-	const expense_user_id = String(formData.get('expense_user_id') ?? '').trim() || null;
-	const tagsRaw = String(formData.get('tags') ?? '').trim();
-	const invert_sign = formData.get('invert_sign') === 'on';
-	return { amount, date, description, category_id, expense_user_id, tagsRaw, invert_sign };
-}
-
-type AdminClient = NonNullable<ReturnType<typeof getAdminClient>>;
-
-async function dispatchCreationNotifications(
-	admin: AdminClient,
-	payload: {
-		userId: string;
-		userMeta: Record<string, unknown>;
-		userEmail: string | undefined;
-		spaceId: string;
-		movementId: string | null;
-		movementDate: string | null;
-		amount: number;
-		description: string | null;
-		categoryName: string | null;
-	}
+/**
+ * Runs a movement write on the active space of the logged-in user and turns
+ * MovementError into the form failure the page expects.
+ */
+async function runMovementAction(
+	locals: App.Locals,
+	movementAction: 'create' | 'update' | 'delete',
+	write: (admin: SupabaseClient, user: User, spaceId: string) => Promise<void>
 ) {
-	const actorName =
-		(payload.userMeta.full_name as string | undefined) ??
-		(payload.userMeta.name as string | undefined) ??
-		(payload.userMeta.display_name as string | undefined) ??
-		payload.userEmail?.split('@')[0] ??
-		'Someone';
+	const { user } = await locals.safeGetSession();
+	if (!user) throw redirect(303, '/login');
+	const activeSpaceId = user.user_metadata?.active_space_id as string | undefined;
+	if (!activeSpaceId) return fail(400, { movementError: 'No active space.' });
+	const admin = getAdminClient();
+	if (!admin) return fail(500, { movementError: 'Service unavailable.' });
 
-	const [{ data: spaceData }, { data: members }] = await Promise.all([
-		admin.from('costs_spaces').select('name').eq('id', payload.spaceId).single(),
-		admin
-			.from('costs_spaces_connections')
-			.select('user_id')
-			.eq('space_id', payload.spaceId)
-			.neq('user_id', payload.userId)
-	]);
-
-	if (!spaceData || !members?.length) return;
-
-	const memberIds = (members as Array<{ user_id: string }>).map((m) => m.user_id);
-	const rows = memberIds.map((userId) => ({
-		user_id: userId,
-		space_id: payload.spaceId,
-		movement_id: payload.movementId,
-		movement_date: payload.movementDate,
-		actor_id: payload.userId,
-		actor_name: actorName,
-		amount: payload.amount,
-		description: payload.description,
-		category_name: payload.categoryName,
-		space_name: spaceData.name
-	}));
-	await admin.from('costs_notifications').insert(rows);
-
-	// Counted after the insert so the badge includes this notification
-	const { data: unreadRows } = await admin
-		.from('costs_notifications')
-		.select('user_id')
-		.eq('read', false)
-		.in('user_id', memberIds);
-	const unreadCounts = new Map<string, number>();
-	for (const row of (unreadRows ?? []) as Array<{ user_id: string }>) {
-		unreadCounts.set(row.user_id, (unreadCounts.get(row.user_id) ?? 0) + 1);
+	try {
+		await write(admin, user, activeSpaceId);
+	} catch (err) {
+		if (err instanceof MovementError) return fail(err.status, { movementError: err.message });
+		throw err;
 	}
+	return { movementSuccess: true, movementAction };
+}
 
-	// Same wording as getNotificationContent() in NotificationBell.svelte
-	const formattedAmount = new Intl.NumberFormat('it-IT', {
-		style: 'currency',
-		currency: 'EUR'
-	}).format(payload.amount);
-	const title = payload.amount > 0 ? 'New income' : 'New expense';
-	const body = `${actorName} added ${formattedAmount} in ${payload.categoryName ?? 'uncategorized'} (${spaceData.name})`;
+function getMovementId(formData: FormData): string {
+	return String(formData.get('id') ?? '').trim();
+}
 
-	await sendPushToUsers(admin, memberIds, (userId) => ({
-		title,
-		body,
-		url: '/',
-		tag: `movement-${payload.movementId ?? 'new'}`,
-		badgeCount: unreadCounts.get(userId) ?? 1
-	}));
+function parseMovementForm(formData: FormData): MovementInput {
+	return {
+		amount: parseFloat(String(formData.get('amount') ?? '').replace(',', '.')),
+		date: String(formData.get('date') ?? '').trim(),
+		description: String(formData.get('description') ?? '').trim() || null,
+		categoryId: String(formData.get('category_id') ?? '').trim(),
+		expenseUserId: String(formData.get('expense_user_id') ?? '').trim() || null,
+		tags: String(formData.get('tags') ?? '')
+			.split(',')
+			.map((t) => t.trim())
+			.filter(Boolean),
+		invertSign: formData.get('invert_sign') === 'on'
+	};
 }
 
 // ─── Actions ─────────────────────────────────────────────────────────────────
 
 export const actions: Actions = {
-	createMovement: async ({ request, locals }) => {
-		const { user, activeSpaceId } = await getAuthContext(locals);
-		if (!user) throw redirect(303, '/login');
-		if (!activeSpaceId) return fail(400, { movementError: 'No active space.' });
+	createMovement: async ({ request, locals }) =>
+		runMovementAction(locals, 'create', async (admin, user, spaceId) => {
+			const formData = await request.formData();
+			const recurring = formData.get('recurring') === 'on';
+			await createMovement(admin, user, spaceId, parseMovementForm(formData), recurring);
+		}),
 
-		const formData = await request.formData();
-		const { amount, date, description, category_id, expense_user_id, tagsRaw, invert_sign } =
-			parseMovementForm(formData);
-		const recurring = formData.get('recurring') === 'on';
+	updateMovement: async ({ request, locals }) =>
+		runMovementAction(locals, 'update', async (admin, user, spaceId) => {
+			const formData = await request.formData();
+			await updateMovement(admin, user, spaceId, getMovementId(formData), parseMovementForm(formData));
+		}),
 
-		if (isNaN(amount) || amount <= 0 || !date || !category_id)
-			return fail(400, { movementError: 'Amount (positive), date, and category are required.' });
-
-		const admin = getAdminClient();
-		if (!admin) return fail(500, { movementError: 'Service unavailable.' });
-
-		const { sign, categoryName } = await resolveCategorySign(admin, activeSpaceId, category_id);
-		const finalAmount = Math.abs(amount) * sign * (invert_sign ? -1 : 1);
-
-		const inputTags = tagsRaw ? tagsRaw.split(',').map((t) => t.trim()).filter(Boolean) : [];
-		const tagsSet = new Set(inputTags);
-		if (recurring) tagsSet.add('recurring');
-		const tags = tagsSet.size > 0 ? Array.from(tagsSet) : null;
-
-		const [yearRaw, monthRaw, dayRaw] = date.split('-');
-		const year = Number(yearRaw);
-		const month = Number(monthRaw);
-		const day = Number(dayRaw);
-		if (!year || !month || !day) return fail(400, { movementError: 'Invalid date.' });
-
-		const dates = recurring
-			? Array.from({ length: 12 - month + 1 }, (_, i) => {
-					const nextMonth = month + i;
-					const lastDay = new Date(Date.UTC(year, nextMonth, 0)).getUTCDate();
-					return new Date(Date.UTC(year, nextMonth - 1, Math.min(day, lastDay)))
-						.toISOString()
-						.slice(0, 10);
-				})
-			: [date];
-
-		const rows = dates.map((movementDate) => ({
-			amount: finalAmount,
-			date: movementDate,
-			description,
-			category_id,
-			expense_user_id,
-			tags,
-			space_id: activeSpaceId,
-			user_id: user.id
-		}));
-
-		const { data: insertedRows, error: err } = await admin
-			.from('costs_movements')
-			.insert(rows)
-			.select('id')
-			.limit(1);
-
-		if (err) return fail(500, { movementError: err.message });
-
-		// Notifications are best-effort – never block the main response
-		try {
-			await dispatchCreationNotifications(admin, {
-				userId: user.id,
-				userMeta: user.user_metadata as Record<string, unknown>,
-				userEmail: user.email,
-				spaceId: activeSpaceId,
-				movementId: insertedRows?.[0]?.id ?? null,
-				movementDate: date,
-				amount: finalAmount,
-				description,
-				categoryName
-			});
-		} catch {
-			// silent
-		}
-
-		return { movementSuccess: true, movementAction: 'create' };
-	},
-
-	updateMovement: async ({ request, locals }) => {
-		const { user, activeSpaceId } = await getAuthContext(locals);
-		if (!user) throw redirect(303, '/login');
-		if (!activeSpaceId) return fail(400, { movementError: 'No active space.' });
-
-		const formData = await request.formData();
-		const id = String(formData.get('id') ?? '').trim();
-		const { amount, date, description, category_id, expense_user_id, tagsRaw, invert_sign } =
-			parseMovementForm(formData);
-		const tags = tagsRaw ? tagsRaw.split(',').map((t) => t.trim()).filter(Boolean) : null;
-
-		if (!id || isNaN(amount) || amount <= 0 || !date || !category_id)
-			return fail(400, { movementError: 'Invalid data.' });
-
-		const admin = getAdminClient();
-		if (!admin) return fail(500, { movementError: 'Service unavailable.' });
-
-		const { sign } = await resolveCategorySign(admin, activeSpaceId, category_id);
-		const finalAmount = Math.abs(amount) * sign * (invert_sign ? -1 : 1);
-
-		const { error: err } = await admin
-			.from('costs_movements')
-			.update({ amount: finalAmount, date, description, category_id, expense_user_id, tags })
-			.eq('id', id)
-			.eq('space_id', activeSpaceId);
-
-		if (err) return fail(500, { movementError: err.message });
-
-		return { movementSuccess: true, movementAction: 'update' };
-	},
-
-	deleteMovement: async ({ request, locals }) => {
-		const { user, activeSpaceId } = await getAuthContext(locals);
-		if (!user) throw redirect(303, '/login');
-		if (!activeSpaceId) return fail(400, { movementError: 'No active space.' });
-
-		const formData = await request.formData();
-		const id = String(formData.get('id') ?? '').trim();
-		if (!id) return fail(400, { movementError: 'Invalid ID.' });
-
-		const admin = getAdminClient();
-		if (!admin) return fail(500, { movementError: 'Service unavailable.' });
-
-		const { error: err } = await admin
-			.from('costs_movements')
-			.delete()
-			.eq('id', id)
-			.eq('space_id', activeSpaceId);
-
-		if (err) return fail(500, { movementError: err.message });
-
-		return { movementSuccess: true, movementAction: 'delete' };
-	}
+	deleteMovement: async ({ request, locals }) =>
+		runMovementAction(locals, 'delete', async (admin, user, spaceId) => {
+			await deleteMovement(admin, user, spaceId, getMovementId(await request.formData()));
+		})
 };

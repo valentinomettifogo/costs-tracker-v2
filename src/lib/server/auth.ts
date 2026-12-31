@@ -32,6 +32,27 @@ export async function getUserRole(supabase: App.Locals['supabase'], userId: stri
 		return typeof data?.role === 'string' ? data.role.trim().toLowerCase() : null;
 	});
 }
+
+/**
+ * Whether the user belongs to the space. The admin client bypasses RLS, so every
+ * write made with it needs this check first.
+ */
+export async function isSpaceMember(
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	admin: SupabaseClient<any>,
+	userId: string,
+	spaceId: string
+): Promise<boolean> {
+	const { data, error } = await admin
+		.from('costs_spaces_connections')
+		.select('space_id')
+		.eq('space_id', spaceId)
+		.eq('user_id', userId)
+		.maybeSingle();
+	if (error) console.error('isSpaceMember failed:', error);
+	return data !== null;
+}
+
 /**
  * Drops every Supabase auth cookie. safeGetSession uses getClaims(), which
  * trusts any unexpired JWT found in the cookies — so after a sign-out or an

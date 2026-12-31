@@ -3,9 +3,16 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PageServerLoad } from './$types';
 import { withCache, buildAvailableYearsFromRange } from '$lib/server/movements';
 import {
+	aggregateMovements,
+	type StatsRow,
+	type StatsTotals,
+	type CategoryTotal,
+	type MonthlyPoint
+} from '$lib/server/statistics';
+import {
 	parseUrlFilters,
-	buildDateRange,
-	buildMovementSearchFilter,
+	applyMovementFilters,
+	toMovementCriteria,
 	type ParsedFilters
 } from '$lib/server/filters';
 
@@ -33,40 +40,17 @@ type BootstrapViewRow = {
 	newest_movement_date: string | null;
 };
 
-export type StatsTotals = { income: number; needs: number; wants: number; savings: number };
-export type CategoryTotal = { name: string; total: number };
-export type MonthlyPoint = { label: string; sortKey: string; income: number; costs: number; savings: number };
-
 function runStatsQuery(supabase: SupabaseClient, activeSpaceId: string, filters: ParsedFilters) {
-	const today = new Date();
-	const { fromDate, toDate } = buildDateRange(
-		filters.year,
-		filters.month,
-		filters.ytd,
-		today.getUTCFullYear(),
-		today.toISOString().slice(0, 10)
-	);
-
 	const categoryRelation = filters.type ? 'costs_categories!inner' : 'costs_categories';
 
 	// Lean SELECT: only what aggregation needs — no id, description, user_id, etc.
-	let query = supabase
+	const query = supabase
 		.from('costs_movements')
 		.select(`amount, date, ${categoryRelation}(name, type)`)
 		.eq('space_id', activeSpaceId)
 		.order('date', { ascending: true });
 
-	if (fromDate) query = query.gte('date', fromDate);
-	if (toDate) query = query.lte('date', toDate);
-	if (filters.categoryIds.length > 0) query = query.in('category_id', filters.categoryIds);
-	if (filters.type) query = query.eq('costs_categories.type', filters.type);
-	const search = buildMovementSearchFilter(filters.query);
-	if (search) {
-		query = search.mode === 'combined' ? query.or(search.filter) : query.ilike('description', search.pattern);
-	}
-	if (filters.tag) query = query.contains('tags', [filters.tag]);
-
-	return query.range(0, MAX_STATS_ROWS - 1);
+	return applyMovementFilters(query, toMovementCriteria(filters)).range(0, MAX_STATS_ROWS - 1);
 }
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -161,46 +145,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	// ─── Server-side aggregation ─────────────────────────────────────────────
 	// Only the aggregated result reaches the browser — no raw rows serialised.
-	type RawRow = { amount: number; date: string; costs_categories: { name: string; type: string } | null };
-	const rows = (rawMovements as unknown as RawRow[]) ?? [];
-
-	const totals: StatsTotals = { income: 0, needs: 0, wants: 0, savings: 0 };
-	const catMap = new Map<string, number>();
-	const monthMap = new Map<string, MonthlyPoint>();
-	const MONTH_ABBR = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-
-	for (const m of rows) {
-		const type = m.costs_categories?.type;
-		const catName = m.costs_categories?.name ?? 'Uncategorized';
-		const sortKey = m.date.slice(0, 7); // "YYYY-MM"
-
-		if (type === 'income') totals.income += m.amount;
-		else if (type === 'needs') totals.needs -= m.amount;
-		else if (type === 'wants') totals.wants -= m.amount;
-		else if (type === 'savings') totals.savings -= m.amount;
-
-		if (type !== 'income') {
-			catMap.set(catName, (catMap.get(catName) ?? 0) - m.amount);
-		}
-
-		if (!monthMap.has(sortKey)) {
-			const mo = parseInt(sortKey.slice(5), 10);
-			const label = `${MONTH_ABBR[mo - 1]} ${sortKey.slice(2, 4)}`;
-			monthMap.set(sortKey, { label, sortKey, income: 0, costs: 0, savings: 0 });
-		}
-		const point = monthMap.get(sortKey)!;
-		if (type === 'income') point.income += m.amount;
-		else if (type === 'needs' || type === 'wants') point.costs -= m.amount;
-		else if (type === 'savings') point.savings -= m.amount;
-	}
-
-	const categoryTotals: CategoryTotal[] = Array.from(catMap.entries())
-		.map(([name, total]) => ({ name, total }))
-		.sort((a, b) => b.total - a.total);
-
-	const monthlyTrend: MonthlyPoint[] = Array.from(monthMap.values())
-		.sort((a, b) => a.sortKey.localeCompare(b.sortKey))
-		.map(p => ({ ...p, income: Math.round(p.income), costs: Math.round(p.costs), savings: Math.round(p.savings) }));
+	const { totals, categoryTotals, monthlyTrend } = aggregateMovements(
+		(rawMovements as unknown as StatsRow[]) ?? []
+	);
 
 	return {
 		totals,

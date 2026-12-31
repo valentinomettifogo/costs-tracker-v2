@@ -1,8 +1,3 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type CatEntry = { id: string; name: string; type: string; space_id: string };
-
 /**
  * Converts a min/max date string pair (YYYY-MM-DD) from the bootstrap view
  * into a descending list of years for the filter UI.
@@ -34,37 +29,4 @@ export async function withCache<T>(key: string, ttlMs: number, fn: () => Promise
 	const data = await fn();
 	_cache.set(key, { data, expiresAt: now + ttlMs });
 	return data;
-}
-
-/**
- * Resolves the sign multiplier (+1 or -1) and display name for a category.
- * Uses the shared in-memory cache so that actions on the same server process
- * avoid an extra Supabase round-trip when the cache is warm from the page load.
- */
-export async function resolveCategorySign(
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	client: SupabaseClient<any>,
-	spaceId: string,
-	categoryId: string | null
-): Promise<{ sign: number; categoryName: string | null }> {
-	if (!categoryId) return { sign: -1, categoryName: null };
-
-	const categories = await withCache<CatEntry[]>(
-		`home-categories:${spaceId}`,
-		60_000,
-		async () => {
-			const { data } = await client
-				.from('costs_categories')
-				.select('id, name, type, space_id')
-				.eq('space_id', spaceId)
-				.order('name');
-			return (data as CatEntry[]) ?? [];
-		}
-	);
-
-	const cat = categories.find((c) => c.id === categoryId);
-	return {
-		sign: cat?.type === 'income' ? 1 : -1,
-		categoryName: cat?.name ?? null
-	};
 }

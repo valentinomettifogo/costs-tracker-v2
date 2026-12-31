@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { getAdminClient } from '$lib/server/auth';
+import { getAdminClient, isSpaceMember } from '$lib/server/auth';
 
 type Space = {
 	id: string;
@@ -139,6 +139,8 @@ export const actions: Actions = {
 
 		const admin = getAdminClient();
 		if (!admin) return fail(500, { error: 'Service unavailable.' });
+		if (!(await isSpaceMember(admin, user.id, params.id)))
+			return fail(403, { error: 'Not authorized.' });
 
 		const { error: err } = await admin
 			.from('costs_spaces')
@@ -162,6 +164,8 @@ export const actions: Actions = {
 
 		const admin = getAdminClient();
 		if (!admin) return fail(500, { categoryError: 'Service unavailable.' });
+		if (!(await isSpaceMember(admin, user.id, params.id)))
+			return fail(403, { categoryError: 'Not authorized.' });
 
 		const { error: err } = await admin
 			.from('costs_categories')
@@ -186,15 +190,8 @@ export const actions: Actions = {
 		const admin = getAdminClient();
 		if (!admin) return fail(500, { categoryError: 'Service unavailable.' });
 
-		// Verify the user is a member of this space
-		const { data: conn } = await locals.supabase
-			.from('costs_spaces_connections')
-			.select('space_id')
-			.eq('space_id', params.id)
-			.eq('user_id', user.id)
-			.maybeSingle();
-
-		if (!conn) return fail(403, { categoryError: 'Not authorized.' });
+		if (!(await isSpaceMember(admin, user.id, params.id)))
+			return fail(403, { categoryError: 'Not authorized.' });
 
 		// Verify the category belongs to this space
 		const { data: cat } = await admin
@@ -215,7 +212,7 @@ export const actions: Actions = {
 		return {};
 	},
 
-	deleteCategory: async ({ request, locals }) => {
+	deleteCategory: async ({ request, locals, params }) => {
 		const { user } = await locals.safeGetSession();
 		if (!user) throw redirect(303, '/login');
 
@@ -223,7 +220,23 @@ export const actions: Actions = {
 		const id = String(form.get('id') ?? '');
 
 		const admin = getAdminClient();
-		if (admin) await admin.from('costs_categories').delete().eq('id', id);
+		if (!admin) return fail(500, { categoryError: 'Service unavailable.' });
+
+		// Owner only, like the button in the page.
+		const { data: space } = await admin
+			.from('costs_spaces')
+			.select('owner_id')
+			.eq('id', params.id)
+			.single();
+		if (!space || space.owner_id !== user.id)
+			return fail(403, { categoryError: 'Not authorized.' });
+
+		const { error: err } = await admin
+			.from('costs_categories')
+			.delete()
+			.eq('id', id)
+			.eq('space_id', params.id);
+		if (err) return fail(500, { categoryError: err.message });
 
 		return {};
 	},

@@ -170,3 +170,58 @@ export function buildDateRange(
 	}
 	return { fromDate: null, toDate: null };
 }
+
+/** Filters for a costs_movements query, with the period resolved to dates. */
+export interface MovementCriteria {
+	fromDate: string | null;
+	toDate: string | null;
+	categoryIds: string[];
+	type: CategoryType | null;
+	query: string;
+	tag: string | null;
+}
+
+/** Resolves the year/month/ytd of the URL filters to a date range. */
+export function toMovementCriteria(filters: ParsedFilters): MovementCriteria {
+	const today = new Date();
+	const range = buildDateRange(
+		filters.year,
+		filters.month,
+		filters.ytd,
+		today.getUTCFullYear(),
+		today.toISOString().slice(0, 10)
+	);
+	return { ...range, categoryIds: filters.categoryIds, type: filters.type, query: filters.query, tag: filters.tag };
+}
+
+// Minimal chainable shape shared by the costs_movements query builders so the
+// filter helper can stay generic without depending on internal Supabase types.
+interface MovementFilterBuilder {
+	gte(column: string, value: string): this;
+	lte(column: string, value: string): this;
+	in(column: string, values: string[]): this;
+	eq(column: string, value: string): this;
+	ilike(column: string, pattern: string): this;
+	or(filters: string): this;
+	contains(column: string, value: string[]): this;
+}
+
+/**
+ * Applies the filters to a costs_movements query. Used by the home page, the
+ * statistics page and the MCP server so they never diverge. Filtering by type
+ * needs `costs_categories!inner` in the select.
+ */
+export function applyMovementFilters<T extends MovementFilterBuilder>(
+	query: T,
+	criteria: MovementCriteria
+): T {
+	let q = query;
+	if (criteria.fromDate) q = q.gte('date', criteria.fromDate);
+	if (criteria.toDate) q = q.lte('date', criteria.toDate);
+	if (criteria.categoryIds.length > 0) q = q.in('category_id', criteria.categoryIds);
+	if (criteria.type) q = q.eq('costs_categories.type', criteria.type);
+	const search = buildMovementSearchFilter(criteria.query);
+	if (search) q = search.mode === 'combined' ? q.or(search.filter) : q.ilike('description', search.pattern);
+	if (criteria.tag) q = q.contains('tags', [criteria.tag]);
+	return q;
+}
