@@ -1,4 +1,4 @@
-import webpush, { WebPushError } from 'web-push';
+import * as webpush from 'web-push';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { env as privateEnv } from '$env/dynamic/private';
 import { PUBLIC_VAPID_PUBLIC_KEY } from '$env/static/public';
@@ -73,7 +73,7 @@ export async function sendPushToUsers(
 	const staleEndpoints = results.flatMap((result, i) => {
 		if (result.status !== 'rejected') return [];
 		const reason = result.reason;
-		if (reason instanceof WebPushError && GONE_STATUS_CODES.includes(reason.statusCode)) {
+		if (reason instanceof webpush.WebPushError && GONE_STATUS_CODES.includes(reason.statusCode)) {
 			return [subscriptions[i].endpoint];
 		}
 		console.error('sendPushToUsers: push delivery failed:', reason);
