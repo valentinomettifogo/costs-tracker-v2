@@ -23,7 +23,7 @@ Tutte le chiavi lavorano con lo stesso utente, "AI assistant". L'app lo crea da 
 
 L'assistente non gestisce spazi, membri e categorie.
 
-I movimenti che aggiunge ricevono in automatico il tag `ai`, così li trovi con il filtro per tag. Se modifica un movimento inserito da una persona, il tag non viene aggiunto.
+I movimenti che aggiunge ricevono in automatico il tag `AI`, così li trovi con il filtro per tag. Se modifica un movimento inserito da una persona, il tag non viene aggiunto.
 
 ## Attivare le chiavi
 

@@ -10,12 +10,13 @@ import {
 	type MovementCriteria
 } from '../filters';
 import {
-	AI_TAG,
 	MovementError,
 	createMovement,
 	deleteMovement,
+	hasAiTag,
 	isValidIsoDate,
 	updateMovement,
+	withAiTag,
 	type MovementInput
 } from '../movementService';
 import { aggregateMovements, type StatsRow } from '../statistics';
@@ -416,7 +417,7 @@ export const tools: Tool<McpContext>[] = [
 	{
 		name: 'add_movement',
 		description:
-			'Adds an expense, income or saving to a space, tagged "ai" automatically. The other members get a notification.',
+			'Adds an expense, income or saving to a space, tagged "AI" automatically. The other members get a notification.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -479,9 +480,9 @@ export const tools: Tool<McpContext>[] = [
 				throw new ToolError('This movement has no category any more: pass "category".');
 
 			const currentTags = current.tags ?? [];
-			const tags = readStrings(args, 'tags') ?? currentTags;
+			const wantedTags = readStrings(args, 'tags') ?? currentTags;
 			// New tags replace the old ones, but must not hide who created the movement.
-			if (currentTags.includes(AI_TAG) && !tags.includes(AI_TAG)) tags.push(AI_TAG);
+			const tags = hasAiTag(currentTags) ? withAiTag(wantedTags) : wantedTags;
 
 			const paidBy = readString(args, 'paid_by');
 			const currentIsIncome = current.costs_categories?.type === 'income';

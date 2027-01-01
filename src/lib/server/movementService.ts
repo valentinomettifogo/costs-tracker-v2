@@ -18,7 +18,7 @@ type AdminClient = SupabaseClient<any>;
 const MAX_AMOUNT = 99_999_999.99;
 const RECURRING_TAG = 'recurring';
 /** Added to every movement created by an AI assistant, to find them on the site. */
-export const AI_TAG = 'ai';
+const AI_TAG = 'AI';
 
 export interface MovementInput {
 	/** Always positive: the sign comes from the category type. */
@@ -70,6 +70,17 @@ export function expandRecurringDates(date: string): string[] {
 			.toISOString()
 			.slice(0, 10);
 	});
+}
+
+const isAiTag = (tag: string) => tag.toUpperCase() === AI_TAG;
+
+export function hasAiTag(tags: string[]): boolean {
+	return tags.some(isAiTag);
+}
+
+/** Adds AI_TAG once, replacing variants such as "ai": the tag filter is case-sensitive. */
+export function withAiTag(tags: string[]): string[] {
+	return [...tags.filter((tag) => !isAiTag(tag)), AI_TAG];
 }
 
 /** Income is stored positive, every other type negative; invertSign flips it. */
@@ -128,9 +139,8 @@ export async function createMovement(
 	]);
 
 	const amount = signedAmount(input.amount, category.type, input.invertSign);
-	const tags = new Set(input.tags);
+	const tags = new Set(aiKey ? withAiTag(input.tags) : input.tags);
 	if (recurring) tags.add(RECURRING_TAG);
-	if (aiKey) tags.add(AI_TAG);
 	const dates = recurring ? expandRecurringDates(input.date) : [input.date];
 
 	const { data, error } = await admin

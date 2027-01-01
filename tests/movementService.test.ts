@@ -6,7 +6,8 @@ import {
 	expandRecurringDates,
 	isValidIsoDate,
 	signedAmount,
-	updateMovement
+	updateMovement,
+	withAiTag
 } from '../src/lib/server/movementService';
 
 describe('signedAmount', () => {
@@ -20,6 +21,12 @@ describe('signedAmount', () => {
 	])('%s with invertSign %s gives %d', (type, invertSign, expected) => {
 		expect(signedAmount(10, type, invertSign)).toBe(expected);
 	});
+});
+
+describe('withAiTag', () => {
+	it('adds the tag after the others', () => expect(withAiTag(['trip'])).toEqual(['trip', 'AI']));
+	it('never doubles it, whatever the case', () =>
+		expect(withAiTag(['ai', 'AI'])).toEqual(['AI']));
 });
 
 describe('expandRecurringDates', () => {
