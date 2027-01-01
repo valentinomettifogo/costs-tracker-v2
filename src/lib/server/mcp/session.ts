@@ -1,13 +1,14 @@
 /**
- * The Supabase user Claude works as: a normal account, invited to spaces like
- * anyone else. Reads go through its own session, so RLS limits them to those spaces.
+ * The Supabase user Claude works as: a normal account, member of the spaces
+ * linked to some key. Reads go through its own session, so RLS limits them to
+ * those spaces; tools.ts narrows them further to the spaces of the key in use.
  */
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import { env as privateEnv } from '$env/dynamic/private';
 import { PUBLIC_SUPABASE_PUBLISHABLE_KEY, PUBLIC_SUPABASE_URL } from '$env/static/public';
 import { getAdminClient } from '../auth';
 
-export interface McpContext {
+export interface ClaudeSession {
 	user: User;
 	/** Logged in as `user`, subject to RLS: use it for every read. */
 	reader: SupabaseClient;
@@ -19,20 +20,25 @@ export interface McpContext {
 const EXPIRY_MARGIN_MS = 5 * 60 * 1000;
 
 interface Login {
-	context: McpContext;
+	context: ClaudeSession;
 	expiresAt: number;
 }
 
 // Kept as a promise so parallel tool calls share one login.
 let currentLogin: Promise<Login> | null = null;
 
-/** The configured API key, or null when the MCP server is switched off. */
-export function getMcpKey(): string | null {
-	return privateEnv.MCP_KEY || null;
+/** False when the MCP server is switched off. */
+export function isMcpEnabled(): boolean {
+	return Boolean(privateEnv.MCP_EMAIL && privateEnv.MCP_PASSWORD && getAdminClient());
+}
+
+/** Id of the Claude user, or null when the MCP server is switched off. */
+export async function getClaudeUserId(): Promise<string | null> {
+	return isMcpEnabled() ? (await getClaudeSession()).user.id : null;
 }
 
 /** Logs Claude in, reusing the session kept in memory while it is valid. */
-export async function getMcpContext(): Promise<McpContext> {
+export async function getClaudeSession(): Promise<ClaudeSession> {
 	const previous = currentLogin ?? startLogin();
 	const login = await previous;
 	if (login.expiresAt - EXPIRY_MARGIN_MS > Date.now()) return login.context;

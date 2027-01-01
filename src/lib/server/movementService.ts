@@ -31,6 +31,12 @@ export interface MovementInput {
 	invertSign: boolean;
 }
 
+/** The key Claude is using, when the write comes from the MCP server. */
+export interface ClaudeOrigin {
+	id: string;
+	name: string;
+}
+
 /** Failure with a message that is safe to show, and the matching HTTP status. */
 export class MovementError extends Error {
 	constructor(
@@ -102,6 +108,7 @@ function assertValidInput(input: MovementInput): void {
 /**
  * Inserts a movement, or one per remaining month of the year when recurring,
  * then notifies the other members of the space.
+ * @param claudeKey marks the rows as created with that key
  * @returns the inserted rows, by date
  */
 export async function createMovement(
@@ -109,7 +116,8 @@ export async function createMovement(
 	actor: User,
 	spaceId: string,
 	input: MovementInput,
-	recurring: boolean
+	recurring: boolean,
+	claudeKey?: ClaudeOrigin
 ): Promise<{ id: string; date: string; amount: number }[]> {
 	assertValidInput(input);
 	const [category] = await Promise.all([
@@ -133,7 +141,8 @@ export async function createMovement(
 				expense_user_id: input.expenseUserId,
 				tags: tags.size > 0 ? [...tags] : null,
 				space_id: spaceId,
-				user_id: actor.id
+				user_id: actor.id,
+				...(claudeKey && { claude_key_id: claudeKey.id })
 			}))
 		)
 		.select('id, date, amount');
@@ -146,6 +155,7 @@ export async function createMovement(
 	// Best-effort: the movement is saved, a failed notification must not undo that.
 	try {
 		await dispatchCreationNotifications(admin, actor, {
+			actorName: claudeKey ? `${getActorName(actor)} (${claudeKey.name})` : getActorName(actor),
 			spaceId,
 			movementId: rows[0]?.id ?? null,
 			movementDate: input.date,
@@ -160,19 +170,17 @@ export async function createMovement(
 	return rows;
 }
 
-interface WriteScope {
-	/** Restrict the write to movements created by the actor. */
-	ownOnly?: boolean;
-}
-
-/** Overwrites every editable field of one movement of the space. */
+/**
+ * Overwrites every editable field of one movement of the space.
+ * @param claudeKey restricts the write to movements created with that key
+ */
 export async function updateMovement(
 	admin: AdminClient,
 	actor: User,
 	spaceId: string,
 	movementId: string,
 	input: MovementInput,
-	{ ownOnly = false }: WriteScope = {}
+	claudeKey?: ClaudeOrigin
 ): Promise<void> {
 	if (!movementId) throw new MovementError(400, 'Invalid data.');
 	assertValidInput(input);
@@ -193,20 +201,23 @@ export async function updateMovement(
 		})
 		.eq('id', movementId)
 		.eq('space_id', spaceId);
-	if (ownOnly) query = query.eq('user_id', actor.id);
+	if (claudeKey) query = query.eq('claude_key_id', claudeKey.id);
 
 	const { data, error } = await query.select('id');
 	if (error) throw new MovementError(500, error.message);
 	if (!data?.length) throw new MovementError(404, 'Movement not found.');
 }
 
-/** Deletes one movement of the space. */
+/**
+ * Deletes one movement of the space.
+ * @param claudeKey restricts the write to movements created with that key
+ */
 export async function deleteMovement(
 	admin: AdminClient,
 	actor: User,
 	spaceId: string,
 	movementId: string,
-	{ ownOnly = false }: WriteScope = {}
+	claudeKey?: ClaudeOrigin
 ): Promise<void> {
 	if (!movementId) throw new MovementError(400, 'Invalid ID.');
 	await assertSpaceMember(admin, actor.id, spaceId);
@@ -216,7 +227,7 @@ export async function deleteMovement(
 		.delete()
 		.eq('id', movementId)
 		.eq('space_id', spaceId);
-	if (ownOnly) query = query.eq('user_id', actor.id);
+	if (claudeKey) query = query.eq('claude_key_id', claudeKey.id);
 
 	const { data, error } = await query.select('id');
 	if (error) throw new MovementError(500, error.message);
@@ -234,6 +245,7 @@ async function dispatchCreationNotifications(
 	admin: AdminClient,
 	actor: User,
 	payload: {
+		actorName: string;
 		spaceId: string;
 		movementId: string | null;
 		movementDate: string | null;
@@ -242,8 +254,6 @@ async function dispatchCreationNotifications(
 		categoryName: string | null;
 	}
 ) {
-	const actorName = getActorName(actor);
-
 	const [{ data: spaceData }, { data: members }] = await Promise.all([
 		admin.from('costs_spaces').select('name').eq('id', payload.spaceId).single(),
 		admin
@@ -262,7 +272,7 @@ async function dispatchCreationNotifications(
 		movement_id: payload.movementId,
 		movement_date: payload.movementDate,
 		actor_id: actor.id,
-		actor_name: actorName,
+		actor_name: payload.actorName,
 		amount: payload.amount,
 		description: payload.description,
 		category_name: payload.categoryName,
@@ -287,7 +297,7 @@ async function dispatchCreationNotifications(
 		currency: 'EUR'
 	}).format(payload.amount);
 	const title = payload.amount > 0 ? 'New income' : 'New expense';
-	const body = `${actorName} added ${formattedAmount} in ${payload.categoryName ?? 'uncategorized'} (${spaceData.name})`;
+	const body = `${payload.actorName} added ${formattedAmount} in ${payload.categoryName ?? 'uncategorized'} (${spaceData.name})`;
 
 	await sendPushToUsers(admin, memberIds, (userId) => ({
 		title,

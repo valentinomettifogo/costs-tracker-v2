@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import ClaudeKeys from '$lib/components/ClaudeKeys.svelte';
 
 	let { data, form } = $props();
 
@@ -29,6 +30,16 @@
 			for what is stored and your rights.
 		</p>
 	</section>
+
+	{#if data.claudeKeys}
+		<ClaudeKeys
+			keys={data.claudeKeys}
+			spaces={data.ownedSpaces}
+			mcpUrl={data.mcpUrl}
+			newKey={form?.newKey ?? null}
+			error={form?.keyError ?? null}
+		/>
+	{/if}
 
 	<section class="mt-6 rounded-2xl border border-red-200 bg-white p-6">
 		<h2 class="text-lg font-bold text-red-700">Delete account</h2>

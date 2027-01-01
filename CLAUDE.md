@@ -53,7 +53,7 @@ Categories have a `type` field: `needs | wants | income | savings`. When a movem
 
 ### MCP server
 
-`POST /mcp` lets Claude use the app as its own Supabase user (setup and limits in `docs/MCP.md`). It is off until `MCP_KEY` is set. Reads go through that user's session, so RLS applies; it can edit only the movements it created.
+`POST /mcp` lets Claude use the app (setup and limits in `docs/MCP.md`). Users create keys in `/account`, each linked to some of the spaces they own (`src/lib/server/mcp/keys.ts`, tables `costs_claude_keys` and `costs_claude_key_spaces`). All keys act as one Supabase user, "Claude", kept in sync with the members of the linked spaces. Reads go through that user's session, so RLS applies, and are narrowed to the spaces of the key; a key can edit only the movements with its own `claude_key_id`. It is off until `MCP_EMAIL` and `MCP_PASSWORD` are set.
 
 ### Recurring movements
 
@@ -81,9 +81,9 @@ The statistics page (`src/routes/statistics/+page.server.ts`) fetches raw moveme
 PUBLIC_SUPABASE_URL
 PUBLIC_SUPABASE_PUBLISHABLE_KEY   # safe for browser
 SUPABASE_SERVICE_ROLE_KEY         # server only, never expose to client
-MCP_KEY, MCP_EMAIL, MCP_PASSWORD  # optional, server only: MCP server for Claude
+MCP_EMAIL, MCP_PASSWORD           # optional, server only: login of the Claude user (MCP server)
 ```
 
 ## Database
 
-Schema SQL is in `docs/query-creazione-db.sql`. The key Postgres view is `v_space_home_bootstrap`, which the load functions query to bootstrap the home and statistics pages. Tables follow the `costs_` prefix convention (`costs_movements`, `costs_categories`, `costs_spaces`, `costs_spaces_connections`, `costs_notifications`, `user_roles`).
+Schema SQL is in `docs/query-creazione-db.sql`, plus `docs/query-chiavi-claude.sql` for the Claude keys. The key Postgres view is `v_space_home_bootstrap`, which the load functions query to bootstrap the home and statistics pages. Tables follow the `costs_` prefix convention (`costs_movements`, `costs_categories`, `costs_spaces`, `costs_spaces_connections`, `costs_notifications`, `user_roles`).

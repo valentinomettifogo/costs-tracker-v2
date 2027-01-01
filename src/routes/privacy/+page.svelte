@@ -87,6 +87,11 @@
 				Speed Insights.
 			</li>
 			<li>
+				<strong>Anthropic (Claude)</strong> — only for spaces whose owner created a Claude key. The
+				transactions, categories and member names of those spaces are then sent to the Claude
+				account the key is used with. Claude appears among the members of the space.
+			</li>
+			<li>
 				<strong>Google</strong> — only if you choose "Continue with Google" to sign in; your
 				profile picture is then loaded from Google's servers.
 			</li>

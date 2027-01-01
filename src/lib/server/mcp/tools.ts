@@ -1,7 +1,7 @@
 /**
- * The tools Claude gets. Limits agreed for this user: it reads everything in the
- * spaces it was invited to, but edits and deletes only the movements it created,
- * and it cannot manage spaces, members or categories.
+ * The tools Claude gets. Limits: a key reads everything in its own spaces, but
+ * edits and deletes only the movements created with that same key, and it cannot
+ * manage spaces, members or categories.
  */
 import {
 	applyMovementFilters,
@@ -19,7 +19,12 @@ import {
 } from '../movementService';
 import { aggregateMovements, type StatsRow } from '../statistics';
 import { ToolError, type Tool, type ToolArguments } from './protocol';
-import type { McpContext } from './session';
+import type { AuthenticatedKey } from './keys';
+import type { ClaudeSession } from './session';
+
+export interface McpContext extends ClaudeSession {
+	key: AuthenticatedKey;
+}
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -27,7 +32,7 @@ const MAX_LIMIT = 200;
 const PAGE_SIZE = 1000;
 
 const MOVEMENT_COLUMNS =
-	'id, date, amount, description, tags, user_id, expense_user_id, category_id';
+	'id, date, amount, description, tags, user_id, expense_user_id, category_id, claude_key_id';
 
 interface Space {
 	space_id: string;
@@ -51,6 +56,7 @@ interface MovementRecord {
 	user_id: string | null;
 	expense_user_id: string | null;
 	category_id: string | null;
+	claude_key_id: string | null;
 	costs_categories: { name: string; type: CategoryType } | null;
 }
 
@@ -118,12 +124,14 @@ function pickByName<T extends { id: string; name: string }>(
 
 // ─── Data access ─────────────────────────────────────────────────────────────
 
-async function loadSpaces({ reader }: McpContext): Promise<Space[]> {
+/** The spaces of the key. Every tool gets its space from here, so none can leave them. */
+async function loadSpaces({ reader, key }: McpContext): Promise<Space[]> {
 	const { data, error } = await reader
 		.from('v_space_home_bootstrap')
 		.select(
 			'space_id, name, currency, target_needs, target_wants, target_savings, categories, members_map, oldest_movement_date, newest_movement_date'
 		)
+		.in('space_id', key.spaceIds)
 		.order('name');
 	if (error) throw new Error(error.message);
 	return data as Space[];
@@ -192,7 +200,7 @@ function roundCents(value: number): number {
 	return Math.round(value * 100) / 100;
 }
 
-function describeMovement(space: Space, movement: MovementRecord, claudeId: string) {
+function describeMovement(space: Space, movement: MovementRecord, keyId: string) {
 	const nameOf = (id: string | null) => (id ? (space.members_map[id] ?? 'former member') : null);
 	return {
 		id: movement.id,
@@ -204,13 +212,13 @@ function describeMovement(space: Space, movement: MovementRecord, claudeId: stri
 		paid_by: nameOf(movement.expense_user_id),
 		added_by: nameOf(movement.user_id),
 		tags: movement.tags ?? [],
-		editable: movement.user_id === claudeId
+		editable: movement.claude_key_id === keyId
 	};
 }
 
 /** Loads a movement for editing; the error explains why it cannot be touched. */
 async function loadOwnMovement(
-	{ reader, user }: McpContext,
+	{ reader, key }: McpContext,
 	space: Space,
 	movementId: string
 ): Promise<MovementRecord> {
@@ -218,7 +226,7 @@ async function loadOwnMovement(
 		.from('costs_movements')
 		.select(`${MOVEMENT_COLUMNS}, costs_categories(name, type)`)
 		.eq('space_id', space.space_id)
-		.eq('user_id', user.id)
+		.eq('claude_key_id', key.id)
 		.in('id', isUuid(movementId) ? [movementId] : []);
 	if (error) throw new Error(error.message);
 	const movement = (data as unknown as MovementRecord[])[0];
@@ -281,7 +289,7 @@ const MOVEMENT_FIELDS = {
 export const tools: Tool<McpContext>[] = [
 	{
 		name: 'list_spaces',
-		description: 'Lists the spaces you belong to, with currency, members and period covered.',
+		description: 'Lists the spaces you can use, with currency, members and period covered.',
 		inputSchema: { type: 'object', properties: {}, additionalProperties: false },
 		annotations: READ,
 		run: async (context) =>
@@ -373,7 +381,7 @@ export const tools: Tool<McpContext>[] = [
 			return {
 				...summary,
 				movements: (data as unknown as MovementRecord[]).map((movement) =>
-					describeMovement(space, movement, context.user.id)
+					describeMovement(space, movement, context.key.id)
 				)
 			};
 		}
@@ -443,7 +451,7 @@ export const tools: Tool<McpContext>[] = [
 			};
 			const recurring = readBoolean(args, 'recurring') ?? false;
 			const added = await runWrite(
-				createMovement(context.admin, context.user, space.space_id, input, recurring)
+				createMovement(context.admin, context.user, space.space_id, input, recurring, context.key)
 			);
 			return { added };
 		}
@@ -493,14 +501,19 @@ export const tools: Tool<McpContext>[] = [
 				invertSign: readBoolean(args, 'refund') ?? current.amount > 0 !== currentIsIncome
 			};
 			await runWrite(
-				updateMovement(context.admin, context.user, space.space_id, current.id, input, {
-					ownOnly: true
-				})
+				updateMovement(
+					context.admin,
+					context.user,
+					space.space_id,
+					current.id,
+					input,
+					context.key
+				)
 			);
 			return describeMovement(
 				space,
 				await loadOwnMovement(context, space, current.id),
-				context.user.id
+				context.key.id
 			);
 		}
 	},
@@ -522,9 +535,9 @@ export const tools: Tool<McpContext>[] = [
 			const space = await loadSpace(context, args);
 			const movement = await loadOwnMovement(context, space, requireString(args, 'id'));
 			await runWrite(
-				deleteMovement(context.admin, context.user, space.space_id, movement.id, { ownOnly: true })
+				deleteMovement(context.admin, context.user, space.space_id, movement.id, context.key)
 			);
-			return { deleted: describeMovement(space, movement, context.user.id) };
+			return { deleted: describeMovement(space, movement, context.key.id) };
 		}
 	}
 ];
