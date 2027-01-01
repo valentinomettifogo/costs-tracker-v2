@@ -1,7 +1,7 @@
 /**
- * The tools an AI assistant gets. Limits: a key reads everything in its own spaces, but
- * edits and deletes only the movements created with that same key, and it cannot
- * manage spaces, members or categories.
+ * The tools an AI assistant gets. In the spaces of its key it can
+ * read, add, change and delete every movement, like any member on the site. It
+ * cannot manage spaces, members or categories.
  */
 import {
 	applyMovementFilters,
@@ -32,7 +32,7 @@ const MAX_LIMIT = 200;
 const PAGE_SIZE = 1000;
 
 const MOVEMENT_COLUMNS =
-	'id, date, amount, description, tags, user_id, expense_user_id, category_id, ai_key_id';
+	'id, date, amount, description, tags, user_id, expense_user_id, category_id';
 
 interface Space {
 	space_id: string;
@@ -56,7 +56,6 @@ interface MovementRecord {
 	user_id: string | null;
 	expense_user_id: string | null;
 	category_id: string | null;
-	ai_key_id: string | null;
 	costs_categories: { name: string; type: CategoryType } | null;
 }
 
@@ -200,7 +199,7 @@ function roundCents(value: number): number {
 	return Math.round(value * 100) / 100;
 }
 
-function describeMovement(space: Space, movement: MovementRecord, keyId: string) {
+function describeMovement(space: Space, movement: MovementRecord) {
 	const nameOf = (id: string | null) => (id ? (space.members_map[id] ?? 'former member') : null);
 	return {
 		id: movement.id,
@@ -211,14 +210,13 @@ function describeMovement(space: Space, movement: MovementRecord, keyId: string)
 		description: movement.description,
 		paid_by: nameOf(movement.expense_user_id),
 		added_by: nameOf(movement.user_id),
-		tags: movement.tags ?? [],
-		editable: movement.ai_key_id === keyId
+		tags: movement.tags ?? []
 	};
 }
 
-/** Loads a movement for editing; the error explains why it cannot be touched. */
-async function loadOwnMovement(
-	{ reader, key }: McpContext,
+/** Loads one movement of the space, to change or delete it. */
+async function loadMovement(
+	{ reader }: McpContext,
 	space: Space,
 	movementId: string
 ): Promise<MovementRecord> {
@@ -226,14 +224,11 @@ async function loadOwnMovement(
 		.from('costs_movements')
 		.select(`${MOVEMENT_COLUMNS}, costs_categories(name, type)`)
 		.eq('space_id', space.space_id)
-		.eq('ai_key_id', key.id)
 		.in('id', isUuid(movementId) ? [movementId] : []);
 	if (error) throw new Error(error.message);
 	const movement = (data as unknown as MovementRecord[])[0];
 	if (!movement)
-		throw new ToolError(
-			'Movement not found among those you created. You can only change your own (editable: true).'
-		);
+		throw new ToolError('Movement not found in this space: get its id from list_movements.');
 	return movement;
 }
 
@@ -381,7 +376,7 @@ export const tools: Tool<McpContext>[] = [
 			return {
 				...summary,
 				movements: (data as unknown as MovementRecord[]).map((movement) =>
-					describeMovement(space, movement, context.key.id)
+					describeMovement(space, movement)
 				)
 			};
 		}
@@ -459,7 +454,7 @@ export const tools: Tool<McpContext>[] = [
 	{
 		name: 'update_movement',
 		description:
-			'Changes a movement you created. Only the fields you pass change; an empty description or paid_by clears it.',
+			'Changes a movement, whoever added it. Only the fields you pass change; an empty description or paid_by clears it.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -473,7 +468,7 @@ export const tools: Tool<McpContext>[] = [
 		annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
 		run: async (context, args) => {
 			const space = await loadSpace(context, args);
-			const current = await loadOwnMovement(context, space, requireString(args, 'id'));
+			const current = await loadMovement(context, space, requireString(args, 'id'));
 
 			const category = readString(args, 'category');
 			const categoryId = category
@@ -501,26 +496,15 @@ export const tools: Tool<McpContext>[] = [
 				invertSign: readBoolean(args, 'refund') ?? current.amount > 0 !== currentIsIncome
 			};
 			await runWrite(
-				updateMovement(
-					context.admin,
-					context.user,
-					space.space_id,
-					current.id,
-					input,
-					context.key
-				)
+				updateMovement(context.admin, context.user, space.space_id, current.id, input)
 			);
-			return describeMovement(
-				space,
-				await loadOwnMovement(context, space, current.id),
-				context.key.id
-			);
+			return describeMovement(space, await loadMovement(context, space, current.id));
 		}
 	},
 	{
 		name: 'delete_movement',
 		description:
-			'Permanently deletes one movement you created. Copies of a recurring movement are separate.',
+			'Permanently deletes one movement, whoever added it: ask the person first. Copies of a recurring movement are separate.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -533,11 +517,11 @@ export const tools: Tool<McpContext>[] = [
 		annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
 		run: async (context, args) => {
 			const space = await loadSpace(context, args);
-			const movement = await loadOwnMovement(context, space, requireString(args, 'id'));
+			const movement = await loadMovement(context, space, requireString(args, 'id'));
 			await runWrite(
-				deleteMovement(context.admin, context.user, space.space_id, movement.id, context.key)
+				deleteMovement(context.admin, context.user, space.space_id, movement.id)
 			);
-			return { deleted: describeMovement(space, movement, context.key.id) };
+			return { deleted: describeMovement(space, movement) };
 		}
 	}
 ];

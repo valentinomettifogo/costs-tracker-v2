@@ -64,9 +64,9 @@
 	<h2 class="text-lg font-bold text-gray-900">AI keys</h2>
 	<p class="mt-2 text-sm text-gray-600">
 		A key lets your AI assistant (Claude, Gemini or any other that supports MCP) read the spaces
-		you choose and add transactions to them. It joins those spaces as the member
-		<em>AI assistant</em> and can only change what it added with the same key.
-		<strong>It will see the transactions of every member</strong>, so let them know first.
+		you choose, and add, change or delete any transaction in them. It joins those spaces as the
+		member <em>AI assistant</em>.
+		<strong>This includes the transactions of every other member</strong>, so let them know first.
 	</p>
 
 	{#if error}

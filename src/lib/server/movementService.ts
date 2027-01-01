@@ -170,17 +170,13 @@ export async function createMovement(
 	return rows;
 }
 
-/**
- * Overwrites every editable field of one movement of the space.
- * @param aiKey restricts the write to movements created with that key
- */
+/** Overwrites every editable field of one movement of the space. */
 export async function updateMovement(
 	admin: AdminClient,
 	actor: User,
 	spaceId: string,
 	movementId: string,
-	input: MovementInput,
-	aiKey?: AiKeyOrigin
+	input: MovementInput
 ): Promise<void> {
 	if (!movementId) throw new MovementError(400, 'Invalid data.');
 	assertValidInput(input);
@@ -189,7 +185,7 @@ export async function updateMovement(
 		assertSpaceMember(admin, actor.id, spaceId)
 	]);
 
-	let query = admin
+	const query = admin
 		.from('costs_movements')
 		.update({
 			amount: signedAmount(input.amount, category.type, input.invertSign),
@@ -201,33 +197,27 @@ export async function updateMovement(
 		})
 		.eq('id', movementId)
 		.eq('space_id', spaceId);
-	if (aiKey) query = query.eq('ai_key_id', aiKey.id);
 
 	const { data, error } = await query.select('id');
 	if (error) throw new MovementError(500, error.message);
 	if (!data?.length) throw new MovementError(404, 'Movement not found.');
 }
 
-/**
- * Deletes one movement of the space.
- * @param aiKey restricts the write to movements created with that key
- */
+/** Deletes one movement of the space. */
 export async function deleteMovement(
 	admin: AdminClient,
 	actor: User,
 	spaceId: string,
-	movementId: string,
-	aiKey?: AiKeyOrigin
+	movementId: string
 ): Promise<void> {
 	if (!movementId) throw new MovementError(400, 'Invalid ID.');
 	await assertSpaceMember(admin, actor.id, spaceId);
 
-	let query = admin
+	const query = admin
 		.from('costs_movements')
 		.delete()
 		.eq('id', movementId)
 		.eq('space_id', spaceId);
-	if (aiKey) query = query.eq('ai_key_id', aiKey.id);
 
 	const { data, error } = await query.select('id');
 	if (error) throw new MovementError(500, error.message);

@@ -4,11 +4,11 @@ L'app espone un server MCP su `https://budget.valentinomettifogo.com/mcp`.
 Lo può usare ogni assistente che si collega a un server MCP remoto con una chiave, per esempio Claude. Con Gemini non è ancora stato provato.
 
 Ogni utente crea le sue chiavi nella pagina **Account**, e per ogni chiave sceglie gli spazi.
-Una chiave vede solo i suoi spazi. Può associare uno spazio solo il proprietario, perché l'assistente legge i movimenti di tutti i membri.
+Una chiave vede solo i suoi spazi. Può associare uno spazio solo il proprietario, perché l'assistente legge e modifica i movimenti di tutti i membri.
 
 Tutte le chiavi lavorano con lo stesso utente, "AI assistant". L'app lo crea da sola con la prima chiave, lo aggiunge ai membri quando associ uno spazio, e lo toglie quando nessuna chiave usa più quello spazio.
 
-**ATTENZIONE**: non scrivere la chiave in chat, nell'URL o nella repo. Chi ha la chiave legge tutti i movimenti dei suoi spazi.
+**ATTENZIONE**: non scrivere la chiave in chat, nell'URL o nella repo. Chi ha la chiave legge, modifica ed elimina tutti i movimenti dei suoi spazi.
 
 ## Cosa può fare
 
@@ -19,7 +19,7 @@ Tutte le chiavi lavorano con lo stesso utente, "AI assistant". L'app lo crea da 
 | `list_movements` | elenca i movimenti con filtri, numero e totale |
 | `get_statistics` | dà i totali per tipo, categoria e mese |
 | `add_movement` | aggiunge un movimento, anche ricorrente, e avvisa gli altri membri |
-| `update_movement`, `delete_movement` | modificano ed eliminano solo i movimenti creati con la stessa chiave |
+| `update_movement`, `delete_movement` | modificano ed eliminano qualsiasi movimento dello spazio, come può fare ogni membro dal sito |
 
 L'assistente non gestisce spazi, membri e categorie.
 

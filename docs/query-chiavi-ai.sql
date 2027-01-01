@@ -31,7 +31,7 @@ CREATE INDEX costs_ai_key_spaces_space_idx ON costs_ai_key_spaces(space_id);
 ALTER TABLE costs_ai_keys ENABLE ROW LEVEL SECURITY;
 ALTER TABLE costs_ai_key_spaces ENABLE ROW LEVEL SECURITY;
 
--- La chiave che ha creato il movimento: solo lei può modificarlo o eliminarlo tramite MCP.
+-- La chiave che ha creato il movimento, per sapere da dove arriva.
 -- NULL per i movimenti del sito e per quelli di una chiave revocata.
 ALTER TABLE costs_movements
     ADD COLUMN ai_key_id UUID REFERENCES costs_ai_keys(id) ON DELETE SET NULL;

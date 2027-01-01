@@ -53,7 +53,7 @@ Categories have a `type` field: `needs | wants | income | savings`. When a movem
 
 ### MCP server
 
-`POST /mcp` lets any MCP-capable AI assistant use the app (setup and limits in `docs/MCP.md`). Users create keys in `/account`, each linked to some of the spaces they own (`src/lib/server/mcp/keys.ts`, tables `costs_ai_keys` and `costs_ai_key_spaces`). All keys act as one Supabase user, "AI assistant", created by the app on the first key and kept in sync with the members of the linked spaces. It has no password: `src/lib/server/mcp/session.ts` logs it in with one-time codes from the service role. Reads go through that session, so RLS applies, and are narrowed to the spaces of the key; a key can edit only the movements with its own `ai_key_id`. Until `docs/query-chiavi-ai.sql` has been run the feature is hidden and everything else works.
+`POST /mcp` lets any MCP-capable AI assistant use the app (setup and limits in `docs/MCP.md`). Users create keys in `/account`, each linked to some of the spaces they own (`src/lib/server/mcp/keys.ts`, tables `costs_ai_keys` and `costs_ai_key_spaces`). All keys act as one Supabase user, "AI assistant", created by the app on the first key and kept in sync with the members of the linked spaces. It has no password: `src/lib/server/mcp/session.ts` logs it in with one-time codes from the service role. Reads go through that session, so RLS applies, and are narrowed to the spaces of the key. In those spaces a key can change every movement, like any member; `ai_key_id` only records which key added it. Until `docs/query-chiavi-ai.sql` has been run the feature is hidden and everything else works.
 
 ### Recurring movements
 
