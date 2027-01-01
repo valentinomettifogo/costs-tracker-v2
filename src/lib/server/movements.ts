@@ -1,15 +1,16 @@
 /**
  * Converts a min/max date string pair (YYYY-MM-DD) from the bootstrap view
- * into a descending list of years for the filter UI.
+ * into a descending list of years for the filter UI. The current year is always
+ * there, or on January 1st it would be missing until someone adds a movement.
  */
 export function buildAvailableYearsFromRange(
 	oldestDate: string | null,
-	newestDate: string | null
+	newestDate: string | null,
+	currentYear = new Date().getUTCFullYear()
 ): number[] {
-	if (!oldestDate || !newestDate) return [];
-	const minYear = Number.parseInt(oldestDate.slice(0, 4), 10);
-	const maxYear = Number.parseInt(newestDate.slice(0, 4), 10);
-	if (!Number.isInteger(minYear) || !Number.isInteger(maxYear) || minYear > maxYear) return [];
+	const yearOf = (date: string | null) => (date ? Number(date.slice(0, 4)) : currentYear);
+	const minYear = Math.min(yearOf(oldestDate), currentYear);
+	const maxYear = Math.max(yearOf(newestDate), currentYear);
 	const years: number[] = [];
 	for (let y = maxYear; y >= minYear; y--) years.push(y);
 	return years;
