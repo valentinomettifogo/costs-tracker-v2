@@ -1,7 +1,7 @@
 /**
  * Minimal MCP server over the "Streamable HTTP" transport: one JSON-RPC message
  * per POST, JSON reply, no sessions and no server-to-client stream. That is all
- * Claude needs to list and call tools, so the official SDK is not a dependency.
+ * assistants need to list and call tools, so the official SDK is not a dependency.
  * Spec: https://modelcontextprotocol.io/specification/2025-06-18/basic/transports
  */
 

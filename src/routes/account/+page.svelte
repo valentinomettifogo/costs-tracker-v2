@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import ClaudeKeys from '$lib/components/ClaudeKeys.svelte';
+	import AiKeys from '$lib/components/AiKeys.svelte';
 
 	let { data, form } = $props();
 
@@ -31,9 +31,9 @@
 		</p>
 	</section>
 
-	{#if data.claudeKeys}
-		<ClaudeKeys
-			keys={data.claudeKeys}
+	{#if data.aiKeys}
+		<AiKeys
+			keys={data.aiKeys}
 			spaces={data.ownedSpaces}
 			mcpUrl={data.mcpUrl}
 			newKey={form?.newKey ?? null}

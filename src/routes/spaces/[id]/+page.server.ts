@@ -1,8 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getAdminClient, isSpaceMember } from '$lib/server/auth';
-import { disconnectClaude } from '$lib/server/mcp/keys';
-import { getClaudeUserId } from '$lib/server/mcp/session';
+import { disconnectAi, findAiUserId } from '$lib/server/mcp/keys';
 
 type Space = {
 	id: string;
@@ -320,8 +319,8 @@ export const actions: Actions = {
 		if (!space || space.owner_id !== user.id) return fail(403, { error: 'Not authorized.' });
 		if (targetUserId === space.owner_id)
 			return fail(400, { error: 'You cannot remove the owner.' });
-		if (targetUserId === (await getClaudeUserId())) {
-			await disconnectClaude(admin, targetUserId, [params.id]);
+		if (targetUserId === (await findAiUserId(admin))) {
+			await disconnectAi(admin, targetUserId, [params.id]);
 			return {};
 		}
 

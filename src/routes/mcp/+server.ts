@@ -1,12 +1,11 @@
 /**
- * MCP server for Claude (web, phone and Claude Code). See docs/MCP.md.
- * Off, with a 404, until MCP_EMAIL and MCP_PASSWORD are set.
+ * MCP server for AI assistants. See docs/MCP.md.
  */
 import type { RequestHandler } from './$types';
 import { getAdminClient } from '$lib/server/auth';
 import { handleMessage } from '$lib/server/mcp/protocol';
 import { authenticateKey } from '$lib/server/mcp/keys';
-import { getClaudeSession, isMcpEnabled } from '$lib/server/mcp/session';
+import { getAiSession } from '$lib/server/mcp/session';
 import { tools } from '$lib/server/mcp/tools';
 
 const SERVER_VERSION = '1.0.0';
@@ -18,7 +17,7 @@ const INSTRUCTIONS =
 
 export const POST: RequestHandler = async ({ request }) => {
 	const admin = getAdminClient();
-	if (!admin || !isMcpEnabled()) return new Response('Not found', { status: 404 });
+	if (!admin) return new Response('Service unavailable', { status: 503 });
 	const secret = request.headers.get('authorization')?.match(/^Bearer (.+)$/i)?.[1] ?? '';
 	const key = await authenticateKey(admin, secret);
 	if (!key)
@@ -36,7 +35,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		version: SERVER_VERSION,
 		instructions: INSTRUCTIONS,
 		tools,
-		getContext: async () => ({ ...(await getClaudeSession()), key })
+		getContext: async () => ({ ...(await getAiSession(admin)), key })
 	});
 	if (!reply) return new Response(null, { status: 202 });
 	return Response.json(reply, { headers: { 'Cache-Control': 'no-store' } });

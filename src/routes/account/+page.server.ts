@@ -3,37 +3,36 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Actions, PageServerLoad } from './$types';
 import { clearAuthCookies, getAdminClient } from '$lib/server/auth';
 import {
-	ClaudeKeyError,
+	AiKeyError,
 	createKey,
-	disconnectClaude,
+	disconnectAi,
+	findAiUserId,
 	listKeys,
 	revokeKey,
 	setKeySpaces,
-	type ClaudeKey
+	type AiKey
 } from '$lib/server/mcp/keys';
-import { getClaudeUserId } from '$lib/server/mcp/session';
 
 type OwnedSpace = { id: string; name: string; otherMembers: number };
 
 /**
- * Runs a change to the Claude keys of the logged-in user. Expected problems come
+ * Runs a change to the AI keys of the logged-in user. Expected problems come
  * back as `keyError`, next to the form.
  */
 async function runKeyAction(
 	locals: App.Locals,
-	change: (admin: SupabaseClient, claudeUserId: string, userId: string) => Promise<string | void>
+	change: (admin: SupabaseClient, userId: string) => Promise<string | void>
 ) {
 	const { user } = await locals.safeGetSession();
 	if (!user) throw redirect(303, '/login');
 	try {
 		const admin = getAdminClient();
-		const claudeUserId = await getClaudeUserId();
-		if (!admin || !claudeUserId) return fail(500, { keyError: 'Service unavailable.' });
-		const newKey = await change(admin, claudeUserId, user.id);
+		if (!admin) return fail(500, { keyError: 'Service unavailable.' });
+		const newKey = await change(admin, user.id);
 		return { newKey: newKey ?? null };
 	} catch (err) {
-		if (err instanceof ClaudeKeyError) return fail(400, { keyError: err.message });
-		console.error('[account] Claude key change failed:', err);
+		if (err instanceof AiKeyError) return fail(400, { keyError: err.message });
+		console.error('[account] AI key change failed:', err);
 		return fail(500, { keyError: 'Something went wrong. Please try again.' });
 	}
 }
@@ -42,14 +41,13 @@ function readSpaceIds(form: FormData): string[] {
 	return [...new Set(form.getAll('space').map(String))];
 }
 
-/** Keys and Claude user id; null hides the section (MCP off or not reachable). */
-async function loadClaude(admin: SupabaseClient, userId: string) {
+/** Keys and AI user id; null hides the section (switched off or not reachable). */
+async function loadAi(admin: SupabaseClient, userId: string) {
 	try {
-		const claudeUserId = await getClaudeUserId();
-		if (!claudeUserId) return null;
-		return { claudeUserId, keys: await listKeys(admin, userId) };
+		const [aiUserId, keys] = await Promise.all([findAiUserId(admin), listKeys(admin, userId)]);
+		return keys && { aiUserId, keys };
 	} catch (err) {
-		console.error('[account] Claude keys not loaded:', err);
+		console.error('[account] AI keys not loaded:', err);
 		return null;
 	}
 }
@@ -64,11 +62,11 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		return {
 			email: user.email ?? '',
 			ownedSpaces: [] as OwnedSpace[],
-			claudeKeys: null as ClaudeKey[] | null,
+			aiKeys: null as AiKey[] | null,
 			mcpUrl
 		};
 
-	const claude = await loadClaude(admin, user.id);
+	const ai = await loadAi(admin, user.id);
 
 	const { data: spaces } = await admin
 		.from('costs_spaces')
@@ -93,8 +91,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		space_id: string;
 		user_id: string;
 	}>) {
-		// Claude leaves with the owner's keys, so it never inherits a space.
-		if (user_id === claude?.claudeUserId) continue;
+		// The assistant leaves with the owner's keys, so it never inherits a space.
+		if (user_id === ai?.aiUserId) continue;
 		counts.set(space_id, (counts.get(space_id) ?? 0) + 1);
 	}
 
@@ -104,30 +102,30 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		otherMembers: counts.get(s.id) ?? 0
 	}));
 
-	return { email: user.email ?? '', ownedSpaces, claudeKeys: claude?.keys ?? null, mcpUrl };
+	return { email: user.email ?? '', ownedSpaces, aiKeys: ai?.keys ?? null, mcpUrl };
 };
 
 export const actions: Actions = {
 	createKey: async ({ request, locals }) => {
 		const form = await request.formData();
 		const name = String(form.get('name') ?? '').trim();
-		return runKeyAction(locals, (admin, claudeUserId, userId) =>
-			createKey(admin, claudeUserId, userId, name, readSpaceIds(form))
+		return runKeyAction(locals, (admin, userId) =>
+			createKey(admin, userId, name, readSpaceIds(form))
 		);
 	},
 
 	updateKey: async ({ request, locals }) => {
 		const form = await request.formData();
 		const keyId = String(form.get('id') ?? '');
-		return runKeyAction(locals, (admin, claudeUserId, userId) =>
-			setKeySpaces(admin, claudeUserId, userId, keyId, readSpaceIds(form))
+		return runKeyAction(locals, (admin, userId) =>
+			setKeySpaces(admin, userId, keyId, readSpaceIds(form))
 		);
 	},
 
 	revokeKey: async ({ request, locals }) => {
 		const keyId = String((await request.formData()).get('id') ?? '');
-		return runKeyAction(locals, (admin, claudeUserId, userId) =>
-			revokeKey(admin, claudeUserId, userId, keyId)
+		return runKeyAction(locals, (admin, userId) =>
+			revokeKey(admin, userId, keyId)
 		);
 	},
 
@@ -146,23 +144,23 @@ export const actions: Actions = {
 		const admin = getAdminClient();
 		if (!admin) return fail(500, { error: 'Service unavailable. Please try again later.' });
 
-		// Otherwise Claude could be picked as the new owner of a space.
+		// Otherwise the assistant could be picked as the new owner of a space.
 		try {
-			const claudeUserId = await getClaudeUserId();
-			if (claudeUserId) {
+			const aiUserId = await findAiUserId(admin);
+			if (aiUserId) {
 				const { data: owned, error } = await admin
 					.from('costs_spaces')
 					.select('id')
 					.eq('owner_id', user.id);
 				if (error) throw new Error(error.message);
-				await disconnectClaude(
+				await disconnectAi(
 					admin,
-					claudeUserId,
+					aiUserId,
 					owned.map((space) => space.id)
 				);
 			}
 		} catch (err) {
-			console.error('[account] disconnecting Claude failed:', user.id, err);
+			console.error('[account] disconnecting the assistant failed:', user.id, err);
 			return fail(500, { error: 'Could not delete your data. Please try again or contact me.' });
 		}
 

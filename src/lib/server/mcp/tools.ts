@@ -1,5 +1,5 @@
 /**
- * The tools Claude gets. Limits: a key reads everything in its own spaces, but
+ * The tools an AI assistant gets. Limits: a key reads everything in its own spaces, but
  * edits and deletes only the movements created with that same key, and it cannot
  * manage spaces, members or categories.
  */
@@ -20,9 +20,9 @@ import {
 import { aggregateMovements, type StatsRow } from '../statistics';
 import { ToolError, type Tool, type ToolArguments } from './protocol';
 import type { AuthenticatedKey } from './keys';
-import type { ClaudeSession } from './session';
+import type { AiSession } from './session';
 
-export interface McpContext extends ClaudeSession {
+export interface McpContext extends AiSession {
 	key: AuthenticatedKey;
 }
 
@@ -32,7 +32,7 @@ const MAX_LIMIT = 200;
 const PAGE_SIZE = 1000;
 
 const MOVEMENT_COLUMNS =
-	'id, date, amount, description, tags, user_id, expense_user_id, category_id, claude_key_id';
+	'id, date, amount, description, tags, user_id, expense_user_id, category_id, ai_key_id';
 
 interface Space {
 	space_id: string;
@@ -56,7 +56,7 @@ interface MovementRecord {
 	user_id: string | null;
 	expense_user_id: string | null;
 	category_id: string | null;
-	claude_key_id: string | null;
+	ai_key_id: string | null;
 	costs_categories: { name: string; type: CategoryType } | null;
 }
 
@@ -212,7 +212,7 @@ function describeMovement(space: Space, movement: MovementRecord, keyId: string)
 		paid_by: nameOf(movement.expense_user_id),
 		added_by: nameOf(movement.user_id),
 		tags: movement.tags ?? [],
-		editable: movement.claude_key_id === keyId
+		editable: movement.ai_key_id === keyId
 	};
 }
 
@@ -226,7 +226,7 @@ async function loadOwnMovement(
 		.from('costs_movements')
 		.select(`${MOVEMENT_COLUMNS}, costs_categories(name, type)`)
 		.eq('space_id', space.space_id)
-		.eq('claude_key_id', key.id)
+		.eq('ai_key_id', key.id)
 		.in('id', isUuid(movementId) ? [movementId] : []);
 	if (error) throw new Error(error.message);
 	const movement = (data as unknown as MovementRecord[])[0];

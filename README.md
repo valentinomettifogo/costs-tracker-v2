@@ -27,7 +27,7 @@ Web app for tracking personal and shared expenses with spaces, categories, invit
 	- category
 	- description search
 	- tag filter
-- MCP server to use the app from Claude ([setup](docs/MCP.md))
+- MCP server to use the app from an AI assistant ([setup](docs/MCP.md))
 - Responsive UI with mobile bottom navigation
 - Role-aware admin area (admin role required)
 

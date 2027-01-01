@@ -31,8 +31,8 @@ export interface MovementInput {
 	invertSign: boolean;
 }
 
-/** The key Claude is using, when the write comes from the MCP server. */
-export interface ClaudeOrigin {
+/** The key the AI assistant is using, when the write comes from the MCP server. */
+export interface AiKeyOrigin {
 	id: string;
 	name: string;
 }
@@ -108,7 +108,7 @@ function assertValidInput(input: MovementInput): void {
 /**
  * Inserts a movement, or one per remaining month of the year when recurring,
  * then notifies the other members of the space.
- * @param claudeKey marks the rows as created with that key
+ * @param aiKey marks the rows as created with that key
  * @returns the inserted rows, by date
  */
 export async function createMovement(
@@ -117,7 +117,7 @@ export async function createMovement(
 	spaceId: string,
 	input: MovementInput,
 	recurring: boolean,
-	claudeKey?: ClaudeOrigin
+	aiKey?: AiKeyOrigin
 ): Promise<{ id: string; date: string; amount: number }[]> {
 	assertValidInput(input);
 	const [category] = await Promise.all([
@@ -142,7 +142,7 @@ export async function createMovement(
 				tags: tags.size > 0 ? [...tags] : null,
 				space_id: spaceId,
 				user_id: actor.id,
-				...(claudeKey && { claude_key_id: claudeKey.id })
+				...(aiKey && { ai_key_id: aiKey.id })
 			}))
 		)
 		.select('id, date, amount');
@@ -155,7 +155,7 @@ export async function createMovement(
 	// Best-effort: the movement is saved, a failed notification must not undo that.
 	try {
 		await dispatchCreationNotifications(admin, actor, {
-			actorName: claudeKey ? `${getActorName(actor)} (${claudeKey.name})` : getActorName(actor),
+			actorName: aiKey ? `${getActorName(actor)} (${aiKey.name})` : getActorName(actor),
 			spaceId,
 			movementId: rows[0]?.id ?? null,
 			movementDate: input.date,
@@ -172,7 +172,7 @@ export async function createMovement(
 
 /**
  * Overwrites every editable field of one movement of the space.
- * @param claudeKey restricts the write to movements created with that key
+ * @param aiKey restricts the write to movements created with that key
  */
 export async function updateMovement(
 	admin: AdminClient,
@@ -180,7 +180,7 @@ export async function updateMovement(
 	spaceId: string,
 	movementId: string,
 	input: MovementInput,
-	claudeKey?: ClaudeOrigin
+	aiKey?: AiKeyOrigin
 ): Promise<void> {
 	if (!movementId) throw new MovementError(400, 'Invalid data.');
 	assertValidInput(input);
@@ -201,7 +201,7 @@ export async function updateMovement(
 		})
 		.eq('id', movementId)
 		.eq('space_id', spaceId);
-	if (claudeKey) query = query.eq('claude_key_id', claudeKey.id);
+	if (aiKey) query = query.eq('ai_key_id', aiKey.id);
 
 	const { data, error } = await query.select('id');
 	if (error) throw new MovementError(500, error.message);
@@ -210,14 +210,14 @@ export async function updateMovement(
 
 /**
  * Deletes one movement of the space.
- * @param claudeKey restricts the write to movements created with that key
+ * @param aiKey restricts the write to movements created with that key
  */
 export async function deleteMovement(
 	admin: AdminClient,
 	actor: User,
 	spaceId: string,
 	movementId: string,
-	claudeKey?: ClaudeOrigin
+	aiKey?: AiKeyOrigin
 ): Promise<void> {
 	if (!movementId) throw new MovementError(400, 'Invalid ID.');
 	await assertSpaceMember(admin, actor.id, spaceId);
@@ -227,7 +227,7 @@ export async function deleteMovement(
 		.delete()
 		.eq('id', movementId)
 		.eq('space_id', spaceId);
-	if (claudeKey) query = query.eq('claude_key_id', claudeKey.id);
+	if (aiKey) query = query.eq('ai_key_id', aiKey.id);
 
 	const { data, error } = await query.select('id');
 	if (error) throw new MovementError(500, error.message);

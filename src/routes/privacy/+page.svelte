@@ -87,9 +87,10 @@
 				Speed Insights.
 			</li>
 			<li>
-				<strong>Anthropic (Claude)</strong> — only for spaces whose owner created a Claude key. The
-				transactions, categories and member names of those spaces are then sent to the Claude
-				account the key is used with. Claude appears among the members of the space.
+				<strong>AI assistants</strong> (e.g. Claude by Anthropic or Gemini by Google) — only for spaces
+				whose owner created an AI key. The transactions, categories and member names of those
+				spaces are then sent to the assistant the key is used with. <em>AI assistant</em> appears
+				among the members of the space.
 			</li>
 			<li>
 				<strong>Google</strong> — only if you choose "Continue with Google" to sign in; your

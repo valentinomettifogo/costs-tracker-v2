@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import ConfirmModal from './ConfirmModal.svelte';
 
-	interface ClaudeKey {
+	interface AiKey {
 		id: string;
 		name: string;
 		createdAt: string;
@@ -10,7 +10,7 @@
 		spaceIds: string[];
 	}
 	interface Props {
-		keys: ClaudeKey[];
+		keys: AiKey[];
 		/** Only the spaces the user owns can be linked. */
 		spaces: { id: string; name: string }[];
 		mcpUrl: string;
@@ -21,7 +21,7 @@
 
 	let { keys, spaces, mcpUrl, newKey, error }: Props = $props();
 
-	let keyToRevoke = $state<ClaudeKey | null>(null);
+	let keyToRevoke = $state<AiKey | null>(null);
 	let revokeForm = $state<HTMLFormElement>();
 	let copied = $state(false);
 
@@ -42,7 +42,7 @@
 
 {#snippet spaceChoices(selected: string[])}
 	<fieldset>
-		<legend class="text-sm font-medium text-gray-700">Spaces Claude can use</legend>
+		<legend class="text-sm font-medium text-gray-700">Spaces the assistant can use</legend>
 		<div class="mt-2 flex flex-wrap gap-x-5 gap-y-2">
 			{#each spaces as space (space.id)}
 				<label class="flex items-center gap-2 text-sm text-gray-700">
@@ -61,10 +61,11 @@
 {/snippet}
 
 <section class="mt-6 rounded-2xl border border-gray-200 bg-white p-6">
-	<h2 class="text-lg font-bold text-gray-900">Claude keys</h2>
+	<h2 class="text-lg font-bold text-gray-900">AI keys</h2>
 	<p class="mt-2 text-sm text-gray-600">
-		A key lets Claude read the spaces you choose and add transactions to them. Claude joins those
-		spaces as a member and can only change what it added with the same key.
+		A key lets your AI assistant (Claude, Gemini or any other that supports MCP) read the spaces
+		you choose and add transactions to them. It joins those spaces as the member
+		<em>AI assistant</em> and can only change what it added with the same key.
 		<strong>It will see the transactions of every member</strong>, so let them know first.
 	</p>
 
@@ -82,8 +83,9 @@
 				</button>
 			</div>
 			<p class="mt-3 text-gray-600">
-				In Claude, add a custom connector with the address <code class="break-all">{mcpUrl}</code>,
-				choose <em>API key</em> and send it as <em>Authorization: Bearer</em>.
+				In your assistant, add an MCP server (in Claude, a custom connector) with the address
+				<code class="break-all">{mcpUrl}</code> and the key as
+				<em>Authorization: Bearer</em>.
 			</p>
 		</div>
 	{/if}
@@ -125,7 +127,7 @@
 				name="name"
 				class="input-base"
 				maxlength="40"
-				placeholder="My Claude"
+				placeholder="My Claude, Anna's Gemini…"
 				autocomplete="off"
 				required
 			/>
@@ -142,7 +144,7 @@
 {#if keyToRevoke}
 	<ConfirmModal
 		title="Revoke key"
-		message={`Claude will stop working with "${keyToRevoke.name}". The transactions it added stay.`}
+		message={`The assistant will stop working with "${keyToRevoke.name}". The transactions it added stay.`}
 		confirmLabel="Revoke"
 		onConfirm={confirmRevoke}
 		onCancel={() => (keyToRevoke = null)}
