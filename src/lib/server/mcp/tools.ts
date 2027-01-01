@@ -10,6 +10,7 @@ import {
 	type MovementCriteria
 } from '../filters';
 import {
+	AI_TAG,
 	MovementError,
 	createMovement,
 	deleteMovement,
@@ -415,7 +416,7 @@ export const tools: Tool<McpContext>[] = [
 	{
 		name: 'add_movement',
 		description:
-			'Adds an expense, income or saving to a space. The other members get a notification.',
+			'Adds an expense, income or saving to a space, tagged "ai" automatically. The other members get a notification.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -477,6 +478,11 @@ export const tools: Tool<McpContext>[] = [
 			if (!categoryId)
 				throw new ToolError('This movement has no category any more: pass "category".');
 
+			const currentTags = current.tags ?? [];
+			const tags = readStrings(args, 'tags') ?? currentTags;
+			// New tags replace the old ones, but must not hide who created the movement.
+			if (currentTags.includes(AI_TAG) && !tags.includes(AI_TAG)) tags.push(AI_TAG);
+
 			const paidBy = readString(args, 'paid_by');
 			const currentIsIncome = current.costs_categories?.type === 'income';
 			const input: MovementInput = {
@@ -491,7 +497,7 @@ export const tools: Tool<McpContext>[] = [
 						: paidBy
 							? pickMemberId(space, paidBy)
 							: null,
-				tags: readStrings(args, 'tags') ?? current.tags ?? [],
+				tags,
 				// A sign that disagrees with the category means it was saved as a refund.
 				invertSign: readBoolean(args, 'refund') ?? current.amount > 0 !== currentIsIncome
 			};

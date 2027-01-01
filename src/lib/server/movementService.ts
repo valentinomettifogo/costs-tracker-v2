@@ -17,6 +17,8 @@ type AdminClient = SupabaseClient<any>;
 /** NUMERIC(10, 2) upper bound of costs_movements.amount. */
 const MAX_AMOUNT = 99_999_999.99;
 const RECURRING_TAG = 'recurring';
+/** Added to every movement created by an AI assistant, to find them on the site. */
+export const AI_TAG = 'ai';
 
 export interface MovementInput {
 	/** Always positive: the sign comes from the category type. */
@@ -108,7 +110,7 @@ function assertValidInput(input: MovementInput): void {
 /**
  * Inserts a movement, or one per remaining month of the year when recurring,
  * then notifies the other members of the space.
- * @param aiKey marks the rows as created with that key
+ * @param aiKey marks the rows as created with that key, and tags them with AI_TAG
  * @returns the inserted rows, by date
  */
 export async function createMovement(
@@ -128,6 +130,7 @@ export async function createMovement(
 	const amount = signedAmount(input.amount, category.type, input.invertSign);
 	const tags = new Set(input.tags);
 	if (recurring) tags.add(RECURRING_TAG);
+	if (aiKey) tags.add(AI_TAG);
 	const dates = recurring ? expandRecurringDates(input.date) : [input.date];
 
 	const { data, error } = await admin
